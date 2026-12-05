@@ -425,6 +425,8 @@ gating the branch on `lakonl(2:3).eq.'M4'`.
 | case | UM5 | reference | source |
 |---|---|---|---|
 | equibiaxial J2 hardening, eps=1.7544e-3 | sigma = 10.1754 | 10.1754 (hand calc) | unit test tmain44 |
+| Cook membrane N=16 (elastic regime) | 23.410 | 23.430 | Ko/Lee/Bathe 2016, Table 1 (MITC4+) | `cook_um5_n16.inp` |
+| straight cantilever tip deflection (elastic regime) | -15.500 | -15.503 | beam theory PL^3/(3EI), hand calc | `strip_straight_um5_n32.inp` |
 | perfect plasticity, bending-like state | q capped at 10.00000 | sy = 10 | unit test tmain45 |
 | consistent tangent vs d(sigma)/d(eps), 3 states | matches FD to 4-5 digits | FD | unit test tmain47 |
 | warped element K vs FD of fint (cyl patch, plastic) | rel err 5e-5 | FD | unit test tmain46 |
