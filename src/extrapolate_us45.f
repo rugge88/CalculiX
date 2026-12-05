@@ -108,7 +108,7 @@
       integer indexe,j,k,node
 !     
       indexe=ipkon(i)
-      do j=1,3
+      do j=1,4
         node=kon(indexe+j)
         inum(node)=inum(node)+1
       enddo

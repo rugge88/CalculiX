@@ -224,6 +224,171 @@ def case_strip(name, deck, ref_text, dscale=20.0):
     print("wrote", out)
 
 
+def case_torsion(name, deck, ref_text, dscale=1.0):
+    """3D deformed strip in torsion + twist angle along the length."""
+    coords, elems = parse_inp(os.path.join(DECKS, deck))
+    with tempfile.TemporaryDirectory() as tmp:
+        frd = run_with_stress(tmp, deck, name)
+        disp, mises = parse_frd(frd)
+        disp6 = {}
+        block = None
+        for line in open(frd):
+            if " -4  DISP" in line:
+                block = "d"
+                continue
+            if line.startswith(" -3"):
+                block = None
+                continue
+            if line.startswith(" -1") and block == "d":
+                m = re.match(r" -1\s+(\d+)(.*)", line)
+                if m:
+                    nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                    if len(nums) >= 6:
+                        disp6[int(m.group(1))] = [float(x) for x in nums[:6]]
+    nx, ny = 32, 4
+    nid = lambda i, j: i * (ny + 1) + j + 1
+
+    def edge(nodes):
+        xs = [coords[n][0] for n in nodes]
+        ys = [coords[n][1] for n in nodes]
+        zs = [coords[n][2] for n in nodes]
+        xd = [x + dscale * disp[n][0] for x, n in zip(xs, nodes)]
+        yd = [y + dscale * disp[n][1] for y, n in zip(ys, nodes)]
+        zd = [z + dscale * disp[n][2] for z, n in zip(zs, nodes)]
+        return xs, ys, zs, xd, yd, zd
+
+    def plot_line(ax, nodes):
+        xs, ys, zs, xd, yd, zd = edge(nodes)
+        ax.plot(xs, ys, zs, "k--", alpha=0.3)
+        rot = [disp6[n][3] for n in nodes]
+        lo, hi = min(rot), max(rot)
+        span = (hi - lo) or 1.0
+        for k in range(len(nodes) - 1):
+            c = plt.cm.coolwarm((rot[k] - lo) / span)
+            ax.plot([xd[k], xd[k + 1]], [yd[k], yd[k + 1]],
+                    [zd[k], zd[k + 1]], color=c, lw=2)
+
+    fig = plt.figure(figsize=(11, 4.6))
+    ax = fig.add_subplot(1, 2, 1, projection="3d")
+    for j in (0, ny // 2, ny):
+        plot_line(ax, [nid(i, j) for i in range(nx + 1)])
+    for i in (0, nx):
+        plot_line(ax, [nid(i, j) for j in range(ny + 1)])
+    rots = [disp6[n][3] for n in disp6]
+    sm = plt.cm.ScalarMappable(cmap="coolwarm",
+                               norm=plt.Normalize(min(rots), max(rots)))
+    fig.colorbar(sm, ax=ax, shrink=0.7, label="rotation about x [rad]")
+    ax.set_title(f"{name}: deformed (x{dscale:g}) colored by twist\n"
+                 f"({ref_text})", fontsize=10)
+    ax2 = fig.add_subplot(1, 2, 2)
+    xs, phis = [], []
+    for i in range(nx + 1):
+        nodes = [nid(i, j) for j in range(ny + 1)]
+        xs.append(coords[nodes[0]][0])
+        phis.append(sum(disp6[n][3] for n in nodes) / len(nodes))
+    ax2.plot(xs, phis, "o-", ms=3, label="UM4")
+    L = max(xs)
+    ax2.plot([0, L], [0, phis[-1] * L / xs[-1]], "k--", alpha=0.5,
+             label="St. Venant MLx/(GJ)")
+    ax2.set_xlabel("x")
+    ax2.set_ylabel("twist [rad]")
+    ax2.legend(fontsize=9)
+    ax2.set_title(f"{name}: twist along the beam\n"
+                  f"(tip = {phis[-1]:.4f} rad)", fontsize=10)
+    fig.tight_layout()
+    out = os.path.join(IMG, name + ".png")
+    fig.savefig(out, dpi=140)
+    plt.close(fig)
+    print("wrote", out)
+
+
+def case_cyl_torsion(name, deck, ref_text, dscale=1.0):
+    """3D deformed tube in torsion + twist along the axis."""
+    coords, elems = parse_inp(os.path.join(DECKS, deck))
+    with tempfile.TemporaryDirectory() as tmp:
+        frd = run_with_stress(tmp, deck, name)
+        disp, mises = parse_frd(frd)
+        disp6 = {}
+        block = None
+        for line in open(frd):
+            if " -4  DISP" in line:
+                block = "d"
+                continue
+            if line.startswith(" -3"):
+                block = None
+                continue
+            if line.startswith(" -1") and block == "d":
+                m = re.match(r" -1\s+(\d+)(.*)", line)
+                if m:
+                    nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                    if len(nums) >= 6:
+                        disp6[int(m.group(1))] = [float(x) for x in nums[:6]]
+    nax, ncf = 16, 32
+    nid = lambda i, j: i * ncf + (j % ncf) + 1
+    fig = plt.figure(figsize=(11, 4.6))
+    ax = fig.add_subplot(1, 2, 1, projection="3d")
+    rings = [0, nax // 2, nax]
+    for i in rings:
+        pts = [nid(i, j) for j in range(ncf + 1)]
+        xs = [coords[n][0] for n in pts]
+        ys = [coords[n][1] for n in pts]
+        zs = [coords[n][2] for n in pts]
+        ax.plot(xs, ys, zs, "k--", alpha=0.3)
+        xd = [x + dscale * disp[n][0] for x, n in zip(xs, pts)]
+        yd = [y + dscale * disp[n][1] for y, n in zip(ys, pts)]
+        zd = [z + dscale * disp[n][2] for z, n in zip(zs, pts)]
+        rot = [disp6[n][5] for n in pts]
+        lo, hi = min(rot), max(rot)
+        span = (hi - lo) or 1.0
+        for k in range(len(pts) - 1):
+            c = plt.cm.coolwarm((rot[k] - lo) / span)
+            ax.plot([xd[k], xd[k + 1]], [yd[k], yd[k + 1]],
+                    [zd[k], zd[k + 1]], color=c, lw=2)
+    gens = [0, ncf // 4, ncf // 2, 3 * ncf // 4]
+    for j in gens:
+        pts = [nid(i, j) for i in range(nax + 1)]
+        xs = [coords[n][0] for n in pts]
+        ys = [coords[n][1] for n in pts]
+        zs = [coords[n][2] for n in pts]
+        ax.plot(xs, ys, zs, "k--", alpha=0.3)
+        xd = [x + dscale * disp[n][0] for x, n in zip(xs, pts)]
+        yd = [y + dscale * disp[n][1] for y, n in zip(ys, pts)]
+        zd = [z + dscale * disp[n][2] for z, n in zip(zs, pts)]
+        rot = [disp6[n][5] for n in pts]
+        lo, hi = min(rot), max(rot)
+        span = (hi - lo) or 1.0
+        for k in range(len(pts) - 1):
+            c = plt.cm.coolwarm((rot[k] - lo) / span)
+            ax.plot([xd[k], xd[k + 1]], [yd[k], yd[k + 1]],
+                    [zd[k], zd[k + 1]], color=c, lw=2)
+    rots = [disp6[n][5] for n in disp6]
+    sm = plt.cm.ScalarMappable(cmap="coolwarm",
+                               norm=plt.Normalize(min(rots), max(rots)))
+    fig.colorbar(sm, ax=ax, shrink=0.7, label="rotation about z [rad]")
+    ax.set_title(f"{name}: deformed (x{dscale:g}) colored by twist\n"
+                 f"({ref_text})", fontsize=10)
+    ax2 = fig.add_subplot(1, 2, 2)
+    zs, phis = [], []
+    for i in range(nax + 1):
+        nodes = [nid(i, j) for j in range(ncf)]
+        zs.append(coords[nodes[0]][2])
+        phis.append(sum(disp6[n][5] for n in nodes) / len(nodes))
+    ax2.plot(zs, phis, "o-", ms=3, label="UM4")
+    ax2.plot([0, max(zs)], [0, phis[-1] * max(zs) / zs[-1]], "k--",
+             alpha=0.5, label="Bredt TLz/(GJ)")
+    ax2.set_xlabel("z")
+    ax2.set_ylabel("twist [rad]")
+    ax2.legend(fontsize=9)
+    ax2.set_title(f"{name}: twist along the axis\n"
+                  f"(tip = {phis[-1]:.4f} rad vs theory 0.3183)",
+                  fontsize=10)
+    fig.tight_layout()
+    out = os.path.join(IMG, name + ".png")
+    fig.savefig(out, dpi=140)
+    plt.close(fig)
+    print("wrote", out)
+
+
 def main():
     os.makedirs(IMG, exist_ok=True)
     case_plane("cook_um4_n32", "cook_um4_n32.inp", 1,
@@ -236,6 +401,10 @@ def main():
                "tip uy = -2.12; ASDShellQ4 N=64 = -2.39")
     case_cyl("cyl_clamped_um4_n32_t001", "cyl_clamped_um4_n32_t001.inp",
              "cross-element window 0.010-0.013")
+    case_torsion("torsion_um4_n32x4", "torsion_um4_n32x4.inp",
+                 "tip twist 0.602 rad; ML/(GJ) = 0.640")
+    case_cyl_torsion("cyl_torsion_um4_n16x32", "cyl_torsion_um4_n16x32.inp",
+                     "tip twist 0.321 rad; Bredt TL/(GJ) = 0.318")
 
 
 if __name__ == "__main__":

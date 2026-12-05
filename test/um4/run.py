@@ -21,6 +21,36 @@ DECKS = os.path.join(HERE, "decks")
 CCX = os.environ.get("CCX", "ccx")
 
 
+def disp_block_full(frd):
+    """Yield (node_id, [u, v, w, rx, ry, rz]) - all 6 components."""
+    ind = False
+    for line in open(frd):
+        if "DISP" in line:
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            return
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= 6:
+                    yield int(m.group(1)), [float(x) for x in nums[:6]]
+
+
+def torsion_tip_twist(frd):
+    """Average rotation about x over the tip edge (nodes 161..165)."""
+    nids = [161, 162, 163, 164, 165]
+    tot, cnt = 0.0, 0
+    for n, u in disp_block_full(frd):
+        if n in nids:
+            tot += u[3]
+            cnt += 1
+    if cnt < 5:
+        raise RuntimeError("tip edge nodes not found")
+    return tot / cnt
+
+
 def disp_block(frd):
     """Yield (node_id, [u, v, w, rx, ry, rz]) from the first DISP block."""
     ind = False
@@ -117,6 +147,40 @@ case("Straight strip N=32 tip uz", "strip_straight_um4_n32.inp",
 case("Curved strip N=32 tip uy", "strip_curved_um4_n32.inp",
      lambda w: tip_uy(run_deck_cached(w, "strip_curved_um4_n32.inp"), 66),
      -2.3866, "ASDShellQ4 (OpenSees) N=64 converged", 0.15)
+
+# Cantilever strip in torsion (St. Venant): tip twist about the beam
+# axis vs ML/(GJ) with J = (1/3)b*t^3*(1-0.63*t/b) for a rectangular
+# section b x t. The 6% offset vs the simple formula is the end effect
+# (torque applied at one end only, clamped end restrains warping);
+# UM4 and US45 agree to 4 decimals.
+case("Torsion strip N=32x4 tip twist", "torsion_um4_n32x4.inp",
+     lambda w: torsion_tip_twist(run_deck_cached(w, "torsion_um4_n32x4.inp")),
+     0.60153, "ML/(GJ) = 0.640 (St. Venant; end effects ~6%)", 0.05)
+
+# Thin-walled circular tube in torsion (closed cylinder, R=1, L=1,
+# t=0.01): pure membrane shear flow on a curved surface. Theory for a
+# thin closed tube: J = 2*pi*R^3*t, tip twist = T*L/(G*J) = 0.3183 rad.
+# The remaining ~1% is the polygonal approximation of the circle.
+# Note: the displacement-membrane control element UM4C diverges on
+# this curved membrane-dominated problem (25 rad at N=32) - experimental
+# confirmation of why the MITC4+ assumed membrane is needed.
+def cyl_torsion_tip_twist(frd):
+    """Average rotation about z over the tip ring (nodes 513..544)."""
+    nids = set(range(513, 545))
+    tot, cnt = 0.0, 0
+    for n, u in disp_block_full(frd):
+        if n in nids:
+            tot += u[5]
+            cnt += 1
+    if cnt < 32:
+        raise RuntimeError("tip ring nodes not found")
+    return tot / cnt
+
+
+case("Cyl in torsion N=16x32 tip twist", "cyl_torsion_um4_n16x32.inp",
+     lambda w: cyl_torsion_tip_twist(
+         run_deck_cached(w, "cyl_torsion_um4_n16x32.inp")),
+     0.31831, "TL/(GJ), J=2*pi*R^3*t (Bredt)", 0.03)
 
 # Clamped cylinder, regular mesh, moderate thickness t=0.01: the
 # radial displacement is reproduced consistently by UM4, UM4C, US45 and
