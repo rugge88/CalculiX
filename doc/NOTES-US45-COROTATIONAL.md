@@ -125,13 +125,30 @@ plate element with 6 DOFs per node, e.g. also US3):
 - `cora_tmg(tm,nn,tmg)`: block-diagonal local←global rotation.
 - `cora_psi(tm,tm0,psi)`: rotation vector of the relative frame
   rotation `tmᵀ tm0`, extracted robustly via quaternions (correct
-  also near 180°).
+  also near 180°); the angle is recovered with `atan2`
+  (well-conditioned also for small rotations — an `acos`-based
+  extraction carries ~1e-4 relative noise at small angles).
+  The extraction itself lives in `cora_axial(r,om)`.
+- `cora_expn(v,R)`, `cora_om(th,psi,om)`: Rodrigues exponential
+  and the exact relative rotation
+  `om = axial(exp(th^) exp(-psi^))` used for the local rotations
+  (first order: `th - psi`). The nodal total rotation is
+  interpreted through the exponential map, so the extraction is
+  geometrically exact within the increment.
+- `cora_jacob(om,sl,J)`, `cora_inv3(A,B)`: left/right Jacobians of
+  SO(3) and a 3x3 inverse, used by the projector for the exact
+  rotation blocks
+  `d om/d theta = J_l(om)^-1 J_l(theta)` and
+  `d om/d psi = -J_r(om)^-1 J_l(psi)`.
 - `cora_setup(...)`: frame + reference geometry in the reference
   frame `x_loc = tm0 (x0 - c0)` + corotational local displacement
   vector:
   - translations: `u_loc,i = tm (xd,i - cd) - tm0 (x0,i - c0)`
     (rigid translation and rotation exactly filtered),
-  - rotations: `θ_loc,i = tm (θ_i - ψ)` (relative to the frame).
+  - rotations: `θ_loc,i = tm · om_i`, with
+    `om_i = axial(exp(θ^_i) exp(-ψ^))` the exact relative
+    rotation of the node with respect to the frame
+    (first order: `θ_i - ψ`; see `cora_om`).
 - `cora_projan(...)`: the corotational projector
   `P = ∂u_loc/∂u` **analytically**. The frame Jacobians are the
   exact derivatives of the frame construction of `cora_axes`
@@ -208,12 +225,14 @@ matrices of the buckling pass to the ones of the preceding
 matrix and double all buckling factors. Note that `vold` is zero
 in the buckling pass — the prestress geometry is not available.
 
-Known limitations: first-order (engineering) rotation
-accumulation per increment, no material nonlinearity, no
-coriolis, no contact for user elements. Snap-through points can
-be represented in the residual (limit points exist in the
-equilibrium path) but load-controlled analyses cannot pass
-them: use displacement control.
+Known limitations: the solver accumulates the nodal
+rotations additively per increment (see the rotation update
+note below: within the element the extraction is now exact,
+the additive accumulation of vold remains), no material
+nonlinearity, no coriolis, no contact for user elements.
+Snap-through points can be represented in the residual (limit
+points exist in the equilibrium path) but load-controlled
+analyses cannot pass them: use displacement control.
 
 14. **The buckling reference load is the load of the `*BUCKLE`
     step.** Loads (`*CLOAD`, ...) do NOT survive into subsequent
@@ -259,8 +278,9 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nlrollup` | cantilever under end moment (Belytschko/Glaum-Limmer/Schleicher) | tip (ux,uz)=(-5.812,-7.294) | analytic (-5.454,-7.081) |
 | `us45nllshape` | L-shaped plate (Belytschko & Levy) | tip ux=-5.96 | S8R -5.55 (-7%) |
 | `us45nltwist` | twisted beam 90° (MacNeal & Harder), scaled load | tip uy=0.164 | S8R 0.156 (-5%) |
+| `us45nltwist1inc` | same deck, 90° twist in a SINGLE increment | equals the 20-increment result to 2e-4 | path-independence regression of the exact rotation extraction |
 | `us45nlrightangle` | right angle cantilever (Belytschko & Hsieh) | tip ux=-9.38 | S8R -9.66 (+3%) |
-| `us45nlannulus` | slit annular plate (Simo & Fox) | end uz=±7.9 | S8R ±9.1 (-14%) |
+| `us45nlannulus` | slit annular plate (Simo & Fox) | end uz=±8.7 | S8R ±9.2 (-6%) after the exact rotation extraction (was -14%) |
 | `us45nlvlasov` | non-uniform (Vlasov) torsion of an open semicircular section, end torque | phi(L)=0.8220 | S8R NLGEOM 0.8231 (-0.13%) |
 | `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0495, 4.249, 9.757 | analytic 1x, 4x, 9x (+2.1% at 20x2, +0.9% at 40x2); S8R 1.0280 |
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3169 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
@@ -282,7 +302,17 @@ answers: final states identical to ~1e-6 relative, buckling
 loads and the linear `beamb` regression bit-identical; the
 references were regenerated again for the decks whose printed
 convergence history changed (roll-up, L-shape, twist,
-right-angle, annulus, Vlasov, post-buckling).
+right-angle, annulus, Vlasov, post-buckling). The exact
+rotation extraction (`cora_om`) changed them again by
+physically meaningful amounts on the decks with large
+rotations: the annulus improved from 14% to 6% error
+against its S8R reference (z: 15.87 to 17.33 vs S8R 18.46),
+the twist changed by 1e-4 and the Vlasov tip by ~1%
+(buckling and `beamb` remained bit-identical); the
+references were regenerated a last time with these
+results, and the single-increment twist deck
+`us45nltwist1inc` was added as the path-independence
+regression.
 
 The Vlasov case deserves a comment. In the *linear* regime the US45
 model converges to the analytic Vlasov solution (shear center at
@@ -364,13 +394,47 @@ derive f_geo analytically (exact gradient), and obtain the
 tangent by differentiating the complete residual.
 
 **Rotation parametrization.**
-Rotations must be handled as first-order-per-increment
-engineering rotations only if the increments stay small;
-large-frame rotations need the pseudo-rotation psi of the
-element frame subtracted (cora_psi) and a robust extraction
-(quaternions, correct up to 180 degrees). Path dependence of
-the rotation update is O(increment^2): check that halving the
-increment does not change the answer materially.
+The local rotation is extracted exactly within the increment:
+om = axial(exp(theta^) exp(-psi^)) instead of the first-order
+theta - psi (cora_om; first-order consistency verified), with
+the parameter Jacobians d om/d theta = J_l(om)^-1 J_l(theta)
+and d om/d psi = -J_r(om)^-1 J_l(psi) in the projector
+(verified against 60-digit finite differences of the exact
+map; see doc/us45_cora_projector_derivation.pdf). The angle
+extraction uses atan2 (well-conditioned at small angles; the
+previous acos-based extraction carried ~1e-4 relative noise
+on small relative rotations). What remains first-order is the
+*additive accumulation* of the rotational DOFs by the solver
+(O(increment^2) path dependence): halving the increment
+should not change the answer materially — the committed
+us45nltwist1inc deck (90-degree twist in a SINGLE increment)
+reproduces the 20-increment reference to 2e-4 relative.
+
+**Rotation update: choice made and alternatives evaluated.**
+The O(increment^2) path dependence has two distinct sources:
+(a) the solver adds the rotational increments vectorially
+(vold) — outside the element's control; (b) the element
+interpreted the accumulated rotations linearly. Alternatives
+considered for this work:
+1. Exact extraction within the element (implemented): the
+   nodal rotation is interpreted through the exponential map;
+   removes (b) entirely, fits cora2d.f, costs two Rodrigues
+   exponentials and one axial extraction per node. Measured:
+   the annulus benchmark improves from 14% to 6% error against
+   the S8R reference; buckling and beamb bit-identical.
+2. Modifying the solver update (composing increments with
+   exp in the vold update): would remove (a), but touches the
+   shared Newton path of all elements (beams, native shells,
+   MPCs), restart, output and MPI — out of scope for a user
+   element PR.
+3. Updated-Lagrangian corotational (refresh the reference
+   frame each increment): would keep the relative rotations
+   small by construction, but requires per-element persistent
+   state, which user elements do not have in ccx (fragile
+   with restart/MPI).
+4. Geometrically exact shell (Simo-type) formulation: would
+   replace the whole local formulation; overkill for US45.
+Chosen: 1 (element-side exactness), documented here.
 
 **Drilling DOF.**
 The in-plane rotational DOF has no strain energy: it must be

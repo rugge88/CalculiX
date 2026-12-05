@@ -212,9 +212,10 @@ def kinematic_map(xd, x0, vl, nn=4):
     for i in range(nn):
         dg = sp.Matrix([x0[i][k]-c0[k] for k in range(3)])
         ddv = sp.Matrix([xd[i][k]-cd[k] for k in range(3)])
-        th = sp.Matrix([vl[3+k][i]-psi[k] for k in range(3)])
+        th = sp.Matrix([vl[3+k][i] for k in range(3)])
+        omi = axial_quat(exp_skew(th)*exp_skew(-psi))
         utr = tm*ddv - tm0*dg
-        urot = tm*th
+        urot = tm*omi
         uloc += list(utr) + list(urot)
     return sp.Matrix(uloc), tm, psi, cd
 
@@ -290,8 +291,47 @@ def check_part_c(configs):
                                  sp.Rational(1, 2)*(W[1, 0]-W[0, 1])])
                 jpsi[(p, c)] = Jl.LUsolve(dom)
 
+        # exact relative rotations and their parameter Jacobians
+        oms = {}
+        minv = {}
+        for i in range(nn):
+            thi = sp.Matrix(sp.N(sp.Matrix([vls[3+m][i] for m in range(3)]), 60))
+            omi = axial_quat(exp_skew(thi)*exp_skew(-psis))
+            omi = sp.Matrix(sp.N(omi, 60))
+            oms[i] = omi
+            Jl_om = sp.eye(3)
+            ph = sp.sqrt(omi.dot(omi))
+            if ph > sp.Float(1e-12):
+                c1 = (1-sp.cos(ph))/ph**2
+                c2 = (ph-sp.sin(ph))/ph**3
+                sm = skew(omi)
+                Jl_om = sp.eye(3)+c1*sm+c2*(sm*sm)
+            Jr_om = sp.eye(3)
+            if ph > sp.Float(1e-12):
+                Jr_om = sp.eye(3)-c1*sm+c2*(sm*sm)
+            minv[i] = (Jl_om.inv(), Jr_om.inv())
+        phs = sp.sqrt(psis.dot(psis))
+        if phs > sp.Float(1e-12):
+            c1s = (1-sp.cos(phs))/phs**2
+            c2s = (phs-sp.sin(phs))/phs**3
+            sms = skew(psis)
+            Jl_psi = sp.eye(3)+c1s*sms+c2s*(sms*sms)
+        else:
+            Jl_psi = sp.eye(3)
+
         Pan = sp.zeros(24, 24)
         for i in range(nn):
+            thi = sp.Matrix(sp.N(sp.Matrix([vls[3+m][i] for m in range(3)]), 60))
+            ph = sp.sqrt(thi.dot(thi))
+            if ph > sp.Float(1e-12):
+                c1 = (1-sp.cos(ph))/ph**2
+                c2 = (ph-sp.sin(ph))/ph**3
+                sm = skew(thi)
+                Jl_th = sp.eye(3)+c1*sm+c2*(sm*sm)
+            else:
+                Jl_th = sp.eye(3)
+            Mith = minv[i][0]*Jl_th
+            Qi = minv[i][1]*Jl_psi
             for j in range(nn):
                 dij = 1 if i == j else 0
                 for k in range(3):
@@ -303,11 +343,17 @@ def check_part_c(configs):
                         Pan[6*i+k, 6*j+3+c] = 0
                         mine = sp.Integer(0)
                         for m in range(3):
-                            mine += dt[j][k][m, c]*(vls[3+m][i]-psis[m])
+                            mine += dt[j][k][m, c]*oms[i][m]
                         for m in range(3):
-                            mine -= tms[k, m]*jpsi[(j, c)][m]
+                            dd = sp.Integer(0)
+                            for c2 in range(3):
+                                dd += Qi[m, c2]*jpsi[(j, c)][c2]
+                            mine -= tms[k, m]*dd
                         Pan[6*i+3+k, 6*j+c] = mine
-                        Pan[6*i+3+k, 6*j+3+c] = tms[k, c]*dij
+                        mine = sp.Integer(0)
+                        for m in range(3):
+                            mine += tms[k, m]*Mith[m, c]
+                        Pan[6*i+3+k, 6*j+3+c] = mine*dij
         for r in range(24):
             for cc in range(24):
                 d = sp.Abs(sp.N(Pan[r, cc]-Pfd[r, cc], 50))
@@ -318,6 +364,125 @@ def check_part_c(configs):
         print(f"  config {ci}: {'OK' if cfg_ok else 'FAILED'}")
     print("Part C result:", "ALL MATCH" if ok_all else "FAILURES")
     return ok_all
+
+
+
+def check_part_d():
+    from mpmath import mp, matrix, sqrt, sin, cos, fabs
+    mp.dps = 60
+
+    def mskew(v):
+        return matrix([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+
+    def m_axial(R):
+        # mirrors cora_axial: normalize sv by q4, then atan2
+        tr = R[0, 0]+R[1, 1]+R[2, 2]
+        q4 = 0.5*sqrt(max(1+tr, mp.mpf(0)))
+        sv = matrix([0.25*(R[2, 1]-R[1, 2]),
+                     0.25*(R[0, 2]-R[2, 0]),
+                     0.25*(R[1, 0]-R[0, 1])])
+        if q4 > mp.mpf('1e-4'):
+            sv = matrix([sv[i]/q4 for i in range(3)])
+        sn = sqrt(sv[0]**2+sv[1]**2+sv[2]**2)
+        phi = 2*mp.atan2(sn, q4)
+        if sn < mp.mpf('1e-30'):
+            return matrix([0, 0, 0])
+        return matrix([phi/sn*sv[i] for i in range(3)])
+
+    def m_exp(v):
+        ph = sqrt(v[0]**2+v[1]**2+v[2]**2)
+        K = mskew(v)
+        I = matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        if ph < mp.mpf('1e-30'):
+            return I
+        return I+sin(ph)/ph*K+(1-cos(ph))/ph**2*(K*K)
+
+    def mmul(A, B):
+        return matrix([[sum(A[i, k]*B[k, j] for k in range(3))
+                       for j in range(3)] for i in range(3)])
+
+    def m_jl(om):
+        ph = sqrt(om[0]**2+om[1]**2+om[2]**2)
+        I = matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        if ph < mp.mpf('1e-12'):
+            return I
+        c1 = (1-cos(ph))/ph**2
+        c2 = (ph-sin(ph))/ph**3
+        S = mskew(om)
+        return I+c1*S+c2*mmul(S, S)
+
+    def m_jr(om):
+        ph = sqrt(om[0]**2+om[1]**2+om[2]**2)
+        I = matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+        if ph < mp.mpf('1e-12'):
+            return I
+        c1 = (1-cos(ph))/ph**2
+        c2 = (ph-sin(ph))/ph**3
+        S = mskew(om)
+        return I-c1*S+c2*mmul(S, S)
+
+    def solve3(A, b):
+        n = 3
+        M = matrix(n, n+1, 0)
+        for i in range(n):
+            for j in range(n):
+                M[i, j] = A[i, j]
+            M[i, n] = b[i]
+        for c in range(n):
+            p = max(range(c, n), key=lambda r: fabs(M[r, c]))
+            for j in range(n+1):
+                M[c, j], M[p, j] = M[p, j], M[c, j]
+            pv = M[c, c]
+            for r in range(n):
+                if r != c and M[r, c] != 0:
+                    f = M[r, c]/pv
+                    for j in range(c, n+1):
+                        M[r, j] -= f*M[c, j]
+        return matrix([M[i, n]/M[i, i] for i in range(n)])
+
+    def omega(th, psi):
+        return m_axial(mmul(m_exp(th), m_exp(matrix([-psi[i]
+                                                    for i in range(3)]))))
+
+    def col(M, c):
+        return matrix([M[i, c] for i in range(3)])
+
+    print("Part D: exact rotation extraction om = axial(exp(th)exp(-psi))")
+    ok_all = True
+    trials = [
+        (matrix([mp.mpf(3)/10, -mp.mpf(1)/5, mp.mpf(1)/7]),
+         matrix([mp.mpf(1)/4, mp.mpf(1)/6, -mp.mpf(1)/9])),
+        (matrix([mp.mpf(11)/10, 0, 0]),
+         matrix([0, mp.mpf(4)/5, mp.mpf(1)/3])),
+        (matrix([mp.mpf(2), mp.mpf(1)/2, -mp.mpf(1)/3]),
+         matrix([mp.mpf(1)/2, mp.mpf(1)/4, mp.mpf(1)/8])),
+    ]
+    h = mp.mpf(10)**(-25)
+    for ci, (th, psi) in enumerate(trials):
+        om = omega(th, psi)
+        JLw, JLt, JRw = m_jl(om), m_jl(th), m_jr(om)
+        JLp = m_jl(psi)
+        for c in range(3):
+            tp = matrix([th[i]+h*(1 if i == c else 0) for i in range(3)])
+            tm_ = matrix([th[i]-h*(1 if i == c else 0) for i in range(3)])
+            num = (omega(tp, psi)-omega(tm_, psi))/(2*h)
+            form = solve3(JLw, col(JLt, c))
+            if max(abs(num[i]-form[i]) for i in range(3)) > mp.mpf(10)**-35:
+                ok_all = False
+                print(f"  MISMATCH trial {ci} domega/dtheta[{c}]")
+            pp = matrix([psi[i]+h*(1 if i == c else 0) for i in range(3)])
+            pm = matrix([psi[i]-h*(1 if i == c else 0) for i in range(3)])
+            num = (omega(th, pp)-omega(th, pm))/(2*h)
+            form = solve3(JRw, matrix([-col(JLp, c)[i] for i in range(3)]))
+            if max(abs(num[i]-form[i]) for i in range(3)) > mp.mpf(10)**-35:
+                ok_all = False
+                print(f"  MISMATCH trial {ci} domega/dpsi[{c}]")
+        print(f"  trial {ci}: {'OK' if ok_all else 'FAILED'}")
+    print("Part D result:", "ALL MATCH" if ok_all else "FAILURES")
+    return ok_all
+
+
+
 
 
 if __name__ == '__main__':
@@ -346,5 +511,19 @@ if __name__ == '__main__':
            sp.Rational(1, 6), -sp.Rational(1, 20), sp.Rational(9, 50)]]),
     ]
     ok_c = check_part_c(configs_c)
+    ok_d = check_part_d()
     print()
-    print("SUMMARY: A=%s B=%s C=%s" % (ok_a, ok_b, ok_c))
+    print("SUMMARY: A=%s B=%s C=%s D=%s" % (ok_a, ok_b, ok_c, ok_d))
+
+
+# ----------------------------------------------------------------------
+# Part D: exact rotation extraction (cora_om) and its Jacobians
+#
+#   om(th, psi) = axial(exp(th^) exp(-psi^))        (first order: th-psi)
+#   d om / d th  = J_l(om)^-1 J_l(th)              (parameter Jacobian)
+#   d om / d psi = -J_r(om)^-1 J_l(psi)            (parameter Jacobian)
+#
+# verified with 60-digit finite differences of the exact map
+# (mpmath, step 1e-25). Note the parameter perturbation of the
+# rotation vector th is NOT a spatial increment: the extra J_l(th)
+# factor is what a plain "spatial increment" derivation misses.

@@ -168,7 +168,7 @@
 !
       INTEGER i,j
       REAL*8 tm(3,3),tm0(3,3),psi(3)
-      REAL*8 r(3,3),q4,sv(3),tr,phi,sn,dd
+      REAL*8 r(3,3)
 !
 !     r = tm^T tm0 : rotation carrying the reference frame onto
 !     the current frame (global components)
@@ -179,9 +179,22 @@
      &           +tm(3,i)*tm0(3,j)
          enddo
       enddo
+      call cora_axial(r,psi)
 !
-!     quaternion extraction of the rotation vector (robust also
-!     for rotations close to 180 degrees)
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_axial: rotation vector of a rotation matrix (quaternion
+!     extraction, robust also for rotations close to 180 degrees)
+!
+      SUBROUTINE cora_axial(r,om)
+!
+      IMPLICIT NONE
+!
+      INTEGER i,j
+      REAL*8 r(3,3),om(3)
+      REAL*8 q4,sv(3),tr,phi,sn,dd
 !
       tr=r(1,1)+r(2,2)+r(3,3)
       q4=0.5d0*dsqrt(dmax1(1.d0+tr,0.d0))
@@ -205,18 +218,156 @@
       endif
 !
       sn=dsqrt(sv(1)*sv(1)+sv(2)*sv(2)+sv(3)*sv(3))
-      phi=2.d0*dacos(dmin1(q4,1.d0))
+      phi=2.d0*datan2(sn,q4)
       if(sn.lt.1.d-8.or.phi.lt.1.d-8) then
          do i=1,3
-            psi(i)=0.d0
+            om(i)=0.d0
          enddo
          return
       endif
-!     sv = sin(phi/2) * unit axis  ->  psi = phi * unit axis
+!     sv = sin(phi/2) * unit axis  ->  om = phi * unit axis
       dd=phi/sn
       do i=1,3
-         psi(i)=dd*sv(i)
+         om(i)=dd*sv(i)
       enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_expn: exponential map of a rotation vector (Rodrigues
+!     closed form, series fallback for small angles)
+!
+      SUBROUTINE cora_expn(v,r)
+!
+      IMPLICIT NONE
+!
+      REAL*8 v(3),r(3,3)
+      REAL*8 ph,sa,cb
+!
+      ph=dsqrt(v(1)*v(1)+v(2)*v(2)+v(3)*v(3))
+      if(ph.lt.1.d-12) then
+         sa=1.d0-ph*ph/6.d0
+         cb=0.5d0-ph*ph/24.d0
+      else
+         sa=dsin(ph)/ph
+         cb=(1.d0-dcos(ph))/(ph*ph)
+      endif
+      r(1,1)=1.d0-cb*ph*ph+cb*v(1)*v(1)
+      r(1,2)=-sa*v(3)+cb*v(1)*v(2)
+      r(1,3)= sa*v(2)+cb*v(1)*v(3)
+      r(2,1)= sa*v(3)+cb*v(2)*v(1)
+      r(2,2)=1.d0-cb*ph*ph+cb*v(2)*v(2)
+      r(2,3)=-sa*v(1)+cb*v(2)*v(3)
+      r(3,1)=-sa*v(2)+cb*v(3)*v(1)
+      r(3,2)= sa*v(1)+cb*v(3)*v(2)
+      r(3,3)=1.d0-cb*ph*ph+cb*v(3)*v(3)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_om: exact relative rotation vector of a nodal rotation
+!     th with respect to the frame rotation psi:
+!
+!        om = axial( exp(th^) exp(-psi^) )
+!
+!     This is the finite rotation composition of the corotational
+!     local rotation (first order: om = th - psi). The nodal total
+!     rotation is interpreted through the exponential map, so the
+!     extraction is geometrically exact within the increment.
+!
+      SUBROUTINE cora_om(th,psi,om)
+!
+      IMPLICIT NONE
+!
+      INTEGER i,j,k
+      REAL*8 th(3),psi(3),om(3)
+      REAL*8 rt(3,3),rp(3,3),r(3,3),mps(3)
+!
+      call cora_expn(th,rt)
+      do i=1,3
+         mps(i)=-psi(i)
+      enddo
+      call cora_expn(mps,rp)
+      do i=1,3
+         do j=1,3
+            r(i,j)=0.d0
+            do k=1,3
+               r(i,j)=r(i,j)+rt(i,k)*rp(k,j)
+            enddo
+         enddo
+      enddo
+      call cora_axial(r,om)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_jacob: left (sl=+1) or right (sl=-1) Jacobian of SO(3)
+!
+!        J_l = I + ((1-cos phi)/phi^2) om^ + ((phi-sin phi)/phi^3) om^2
+!        J_r = I - ((1-cos phi)/phi^2) om^ + ((phi-sin phi)/phi^3) om^2
+!
+      SUBROUTINE cora_jacob(om,sl,jm)
+!
+      IMPLICIT NONE
+!
+      INTEGER i,j
+      REAL*8 om(3),jm(3,3),sl
+      REAL*8 ph,c1,c2
+!
+      ph=dsqrt(om(1)*om(1)+om(2)*om(2)+om(3)*om(3))
+      if(ph.lt.1.d-12) then
+         c1=0.5d0-ph*ph/24.d0
+         c2=1.d0/6.d0-ph*ph/120.d0
+      else
+         c1=(1.d0-dcos(ph))/(ph*ph)
+         c2=(ph-dsin(ph))/(ph*ph*ph)
+      endif
+      do i=1,3
+         do j=1,3
+            jm(i,j)=c2*om(i)*om(j)
+         enddo
+         jm(i,i)=jm(i,i)+1.d0-c2*ph*ph
+      enddo
+      jm(1,2)=jm(1,2)-sl*c1*om(3)
+      jm(1,3)=jm(1,3)+sl*c1*om(2)
+      jm(2,1)=jm(2,1)+sl*c1*om(3)
+      jm(2,3)=jm(2,3)-sl*c1*om(1)
+      jm(3,1)=jm(3,1)-sl*c1*om(2)
+      jm(3,2)=jm(3,2)+sl*c1*om(1)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_inv3: inverse of a 3x3 matrix (adjugate form)
+!
+      SUBROUTINE cora_inv3(a,b)
+!
+      IMPLICIT NONE
+!
+      REAL*8 a(3,3),b(3,3)
+      REAL*8 det,idd
+!
+      det=a(1,1)*(a(2,2)*a(3,3)-a(2,3)*a(3,2))
+     &     -a(1,2)*(a(2,1)*a(3,3)-a(2,3)*a(3,1))
+     &     +a(1,3)*(a(2,1)*a(3,2)-a(2,2)*a(3,1))
+      if(dabs(det).lt.1.d-30) then
+         write(*,*) '*ERROR in cora_inv3: singular matrix'
+         call exit(201)
+      endif
+      idd=1.d0/det
+      b(1,1)=idd*(a(2,2)*a(3,3)-a(2,3)*a(3,2))
+      b(1,2)=-idd*(a(1,2)*a(3,3)-a(1,3)*a(3,2))
+      b(1,3)=idd*(a(1,2)*a(2,3)-a(1,3)*a(2,2))
+      b(2,1)=-idd*(a(2,1)*a(3,3)-a(2,3)*a(3,1))
+      b(2,2)=idd*(a(1,1)*a(3,3)-a(1,3)*a(3,1))
+      b(2,3)=-idd*(a(1,1)*a(2,3)-a(1,3)*a(2,1))
+      b(3,1)=idd*(a(2,1)*a(3,2)-a(2,2)*a(3,1))
+      b(3,2)=-idd*(a(1,1)*a(3,2)-a(1,2)*a(3,1))
+      b(3,3)=idd*(a(1,1)*a(2,2)-a(1,2)*a(2,1))
 !
       RETURN
       END
@@ -232,7 +383,7 @@
       INTEGER nn,i,k
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),uloc(6*nn),yloc(4,3)
-      REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),psi(3),th(3)
+      REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),psi(3),th(3),om(3)
 !
 !     reference and current element frame
 !
@@ -261,8 +412,13 @@
          do k=1,3
             dg(k)=x0(i,k)-c0(k)
             ddv(k)=xd(i,k)-cd(k)
-            th(k)=vl(3+k,i)-psi(k)
+            th(k)=vl(3+k,i)
          enddo
+!
+!     exact relative rotation of the node with respect to the
+!     frame: om = axial(exp(th^) exp(-psi^)) (first order: th-psi)
+!
+         call cora_om(th,psi,om)
 !
 !     reference geometry in the reference frame (constant)
 !
@@ -280,10 +436,11 @@
             uloc(6*(i-1)+k)=tm(k,1)*ddv(1)+tm(k,2)*ddv(2)
      &           +tm(k,3)*ddv(3)-xloc(i,k)
 !
-!     local rotations: nodal rotation relative to the frame rotation
+!     local rotations: relative rotation vector expressed in the
+!     local frame
 !
-            uloc(6*(i-1)+3+k)=tm(k,1)*th(1)+tm(k,2)*th(2)
-     &           +tm(k,3)*th(3)
+            uloc(6*(i-1)+3+k)=tm(k,1)*om(1)+tm(k,2)*om(2)
+     &           +tm(k,3)*om(3)
          enddo
       enddo
 !
@@ -382,7 +539,7 @@
 !
       IMPLICIT NONE
 !
-      INTEGER nn,i,j,k,m,c,p,i1,i2
+      INTEGER nn,i,j,k,m,c,p,i1,i2,c2
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn)
       REAL*8 tm(3,3),tm0(3,3),psi(3),th(3),dg(3),ddv(3),cd(3),c0(3)
@@ -390,7 +547,8 @@
       REAL*8 a(3),b(3),sk(3,3),jv(3,3),jn(3,3),jd(3,3),jw(3,3)
       REAL*8 je1(3,3),je2(3,3),gv(3),cc(3)
       REAL*8 dt(3,3,3,4),jpsi(3,3,4),wc(3,3),om(3),jp(3,3),vv(3)
-      REAL*8 dn,dw,dd,de1,phi,c1,c2,dij
+      REAL*8 omi(3,4),jl(3,3),jr(3,3),mi(3,3,4),ni(3,3,4),qi(3,3,4)
+      REAL*8 dn,dw,dd,de1,dij
 !
       call cora_axes(x0,nn,tm0)
       call cora_axes(xd,nn,tm)
@@ -413,15 +571,16 @@
          do k=1,3
             dg(k)=x0(i,k)-c0(k)
             ddv(k)=xd(i,k)-cd(k)
-            th(k)=vl(3+k,i)-psi(k)
+            th(k)=vl(3+k,i)
          enddo
+         call cora_om(th,psi,omi(1,i))
          do k=1,3
             xloc(i,k)=tm0(k,1)*dg(1)+tm0(k,2)*dg(2)
      &           +tm0(k,3)*dg(3)
             uloc(6*(i-1)+k)=tm(k,1)*ddv(1)+tm(k,2)*ddv(2)
      &           +tm(k,3)*ddv(3)-xloc(i,k)
-            uloc(6*(i-1)+3+k)=tm(k,1)*th(1)+tm(k,2)*th(2)
-     &           +tm(k,3)*th(3)
+            uloc(6*(i-1)+3+k)=tm(k,1)*omi(1,i)+tm(k,2)*omi(2,i)
+     &           +tm(k,3)*omi(3,i)
          enddo
       enddo
 !
@@ -455,15 +614,6 @@
       dw=dsqrt(w1(1)*w1(1)+w1(2)*w1(2)+w1(3)*w1(3))
 !
 !     frame Jacobians per node p and psi sensitivity
-!
-      phi=dsqrt(psi(1)*psi(1)+psi(2)*psi(2)+psi(3)*psi(3))
-      if(phi.gt.1.d-8) then
-         c1=(1.d0-dcos(phi))/(phi*phi)
-         c2=(phi-dsin(phi))/(phi*phi*phi)
-      else
-         c1=0.d0
-         c2=0.d0
-      endif
 !
       do p=1,nn
 !
@@ -572,8 +722,9 @@
 !        psi sensitivity: for each coordinate direction c the
 !        spatial increment of the relative rotation is obtained
 !        from Dt_c^T tm, and the Lie algebra increment follows from
-!        the inverse right Jacobian J_r(psi)^-1
+!        the inverse left Jacobian J_l(psi)^-1
 !
+         call cora_jacob(psi,1.d0,jp)
          do c=1,3
             do i=1,3
                do j=1,3
@@ -587,32 +738,44 @@
             om(1)=0.5d0*(wc(3,2)-wc(2,3))
             om(2)=0.5d0*(wc(1,3)-wc(3,1))
             om(3)=0.5d0*(wc(2,1)-wc(1,2))
-!
-!           left Jacobian J_l = I + c1 psi^ + c2 psi^2, with
-!           psi^2 v = psi (psi.v) - phi^2 v (the inverse of J_l
-!           maps the spatial increment of the relative rotation to
-!           the increment of the rotation vector)
-!
-            do k=1,3
-               do m=1,3
-                  jp(k,m)=0.d0
-               enddo
-               jp(k,k)=1.d0-c2*phi*phi
-            enddo
-            jp(1,2)=jp(1,2)-c1*psi(3)
-            jp(1,3)=jp(1,3)+c1*psi(2)
-            jp(2,1)=jp(2,1)+c1*psi(3)
-            jp(2,3)=jp(2,3)-c1*psi(1)
-            jp(3,1)=jp(3,1)-c1*psi(2)
-            jp(3,2)=jp(3,2)+c1*psi(1)
-            do k=1,3
-               do m=1,3
-                  jp(k,m)=jp(k,m)+c2*psi(k)*psi(m)
-               enddo
-            enddo
             call cora_sol3(jp,om,vv)
             do m=1,3
                jpsi(m,c,p)=vv(m)
+            enddo
+         enddo
+      enddo
+!
+!     exact rotation blocks per node i:
+!        d om / d theta_i = J_l(om)^-1 J_l(theta)
+!        d om / d psi    = -J_r(om)^-1 J_l(psi)
+!     (parameter Jacobians; the psi chain uses the jpsi columns)
+!
+      call cora_jacob(psi,1.d0,jp)
+      do i=1,nn
+         do k=1,3
+            th(k)=vl(3+k,i)
+         enddo
+         call cora_jacob(omi(1,i),1.d0,jl)
+         call cora_inv3(jl,mi(1,1,i))
+         call cora_jacob(th,1.d0,jl)
+         do k=1,3
+            do m=1,3
+               dd=0.d0
+               do c=1,3
+                  dd=dd+mi(k,c,i)*jl(c,m)
+               enddo
+               ni(k,m,i)=dd
+            enddo
+         enddo
+         call cora_jacob(omi(1,i),-1.d0,jr)
+         call cora_inv3(jr,jl)
+         do k=1,3
+            do m=1,3
+               dd=0.d0
+               do c=1,3
+                  dd=dd+jl(k,c)*jp(c,m)
+               enddo
+               qi(k,m,i)=dd
             enddo
          enddo
       enddo
@@ -638,11 +801,20 @@
                   proj(6*(i-1)+k,6*(j-1)+3+c)=0.d0
                   dd=0.d0
                   do m=1,3
-                     dd=dd+dt(k,m,c,j)*(vl(3+m,i)-psi(m))
-     &                    -tm(k,m)*jpsi(m,c,j)
+                     vv(m)=0.d0
+                     do c2=1,3
+                        vv(m)=vv(m)+qi(m,c2,i)*jpsi(c2,c,j)
+                     enddo
+                  enddo
+                  do m=1,3
+                     dd=dd+dt(k,m,c,j)*omi(m,i)-tm(k,m)*vv(m)
                   enddo
                   proj(6*(i-1)+3+k,6*(j-1)+c)=dd
-                  proj(6*(i-1)+3+k,6*(j-1)+3+c)=tm(k,c)*dij
+                  dd=0.d0
+                  do m=1,3
+                     dd=dd+tm(k,m)*ni(m,c,i)
+                  enddo
+                  proj(6*(i-1)+3+k,6*(j-1)+3+c)=dd*dij
                enddo
             enddo
          enddo
