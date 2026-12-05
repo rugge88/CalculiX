@@ -161,7 +161,8 @@ c     Bernhardi end
           nope=1
         elseif((lakon(i)(1:5).eq.'U1   ').or.
      &         (lakon(i)(1:5).eq.'US3  ').or.
-     &         (lakon(i)(1:5).eq.'US45 '))then
+     &         (lakon(i)(1:5).eq.'US45 ').or.
+     &         (lakon(i)(1:5).eq.'UM4  '))then
 !
 !         no user elements allowed for cyclic symmetry
 !         (rotational dofs are not considered yet in the

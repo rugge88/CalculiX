@@ -301,7 +301,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 
 	/* only user elements of type US3 and US45 are stored */
 	
-	  if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)){
+	  if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)
+	      &&(strcmp1(&lakon[8*i],"UM4")!=0)){
 	    continue;
 	  }
 	}
@@ -349,7 +350,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 
 	/* only user elements of type US3 and US45 are stored */
 	
-	if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)){
+	if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)
+	    &&(strcmp1(&lakon[8*i],"UM4")!=0)){
 	  continue;
 	}
 	indexe=ipkon[i];
@@ -787,7 +789,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 
 	/* user elements */
 	
-      }else if(strcmp1(&lakon[8*i],"US45")==0){
+      }else if((strcmp1(&lakon[8*i],"US45")==0)||
+		 (strcmp1(&lakon[8*i],"UM4")==0)){
 	if(strcmp1(output,"asc")==0){
 	  fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
 		  m1,i+1,p9,p0,imat,m2);

@@ -42,7 +42,8 @@
          call extrapolate_us3(yi,yn,ipkon,inum,kon,lakon,nfield,nk,
      &        ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &        vold,iforce,ielmat,thicke,ielprop,prop,i)
-      elseif(lakon(i)(2:4).eq.'S45') then
+      elseif((lakon(i)(2:4).eq.'S45').or.
+     &        (lakon(i)(2:3).eq.'M4')) then
          call extrapolate_us45(yi,yn,ipkon,inum,kon,lakon,nfield,nk,
      &        ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &        vold,iforce,ielmat,thicke,ielprop,prop,i)
