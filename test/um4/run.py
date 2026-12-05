@@ -459,6 +459,68 @@ case("Plastic strip N=32x4 tip force plateau",
      -2.5e-05, "plastic limit Mp/L = sigma_y*b*t^2/(4L)", 0.10)
 
 
+# ---------------- UM5 (flow theory) regression cases ----------------
+
+# Cook's membrane with the UM5 element (flow-theory path, elastic
+# regime: *PLASTIC present with a high yield stress)
+case("Cook N=16 tip uy (UM5)", "cook_um5_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um5_n16.inp"),
+                     cook_tip_node("cook_um5_n16.inp")),
+     23.4301, "Ko/Lee/Bathe 2016, Table 1 (MITC4+)", 0.02)
+
+# Straight cantilever with the UM5 element (elastic regime):
+# beam theory hand calculation PL^3/(3EI)
+case("Straight strip N=32 tip uz (UM5)", "strip_straight_um5_n32.inp",
+     lambda w: tip_uz(run_deck_cached(w, "strip_straight_um5_n32.inp"),
+                      66),
+     -15.503, "beam theory PL^3/(3EI)", 0.02)
+
+# Plastic limit load (beam-type hand calculation) with the
+# flow-theory element
+case("Plastic strip N=32x4 tip force plateau (UM5)",
+     "strip_plast_um5_n32x4.inp",
+     lambda w: plast_tip_force(w, "strip_plast_um5_n32x4.inp"),
+     -2.5e-05, "plastic limit Mp/L = sigma_y*b*t^2/(4L)", 0.15)
+
+# Plastic bending L/t = 100: UM5 vs the native S8 shell
+case("Plastic bending thin: S8/UM5 mid-span uz ratio",
+     "bendpl_um5_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_um5_n32x4.inp", 0.5, False)
+     and mid_uz_at(w, "bendpl_s8_n32x4.inp", 0.5, True)
+     / mid_uz_at(w, "bendpl_um5_n32x4.inp", 0.5, False),
+     1.0, "native S8 (3D J2), same deck, L/t = 100", 0.0,
+     lo=0.90, hi=1.10)
+
+
+def cylthick_ur(w, deck):
+    """Mean |u_r| of the MIDR ring at the last increment (dat file)."""
+    import re
+    frd = run_deck_cached(w, deck)
+    dat = os.path.splitext(frd)[0] + ".dat"
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "displacements" in line and "MIDR" in line:
+            cur = []
+            blocks.append(cur)
+            continue
+        m = re.match(r"\s*(\d+)\s+([-+\dE.]+)\s+([-+\dE.]+)\s+"
+                     "([-+\dE.]+)", line)
+        if m and cur is not None:
+            cur.append((float(m.group(2)), float(m.group(3))))
+    import math
+    last = blocks[-1]
+    urs = [math.hypot(a, b) for a, b in last]
+    return sum(urs) / len(urs)
+
+
+# Thick pressurized cylinder (B2b acceptance): UM5 must converge
+# to the S8 family (UM4 diverges at the plastic onset)
+case("Thick pressurized cylinder mid u_r (UM5)", "cylthick_press_um5.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um5.inp"),
+     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.10)
+
+
 def main():
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
