@@ -43,6 +43,7 @@
       character*8 lakon(*)
       character*80 amat,matname(*)
 !
+      integer um4pl_active
       integer mi(*),kon(*),ipkon(*),nelcon(2,*),nrhcon(*),
      &     nalcon(*),norien,iprestr,ntmat_,
      &     ielmat(mi(3),*),ielorien(mi(3),*),
@@ -90,7 +91,8 @@
      &     alp(3),Ethm(3),Ethf(3),temp_grad,temp_grad0,
      &     ftherm(24),Kshell(24,24),Kmem(24,24),Kb(24,24),Ks(24,24),
      &     kdmax,fintg(24),wmax,zres,
-     &     ET(3,12,4),gam(4),
+     &     ET(3,12,4),gam(4),Qm(3,3),ETpl(3,12,4),gampl(4),
+     &     Vnpl(4,3),ushpl(24),
      &     Vn(4,3),g1(3),g2(3),c(3),nrm(3),e1l(3),e2l(3),e3l(3),
      &     Aq(3,3),Bq(3,3),Ainv(3,3),det,dd,tk,
      &     Eab12(3,12),EmemW(3,24),Eb1(3,24),Eb2(3,24),Bsw(2,24),
@@ -149,7 +151,8 @@
 !
       kode=nelcon(1,imat)
 !
-      if(kode.eq.2) then
+      if(kode.eq.2.or.kode.eq.-51) then
+!       kode = -51: isotropic elastic with *PLASTIC
         mattyp=1
       else
         mattyp=0
@@ -190,9 +193,9 @@
 !
       do k=1,4
         do j=1,3
-          ushell(3*(k-1)+j)=tm(j,1)*vl(1,k)+tm(j,2)*vl(2,k)
+          ushell(6*(k-1)+j)=tm(j,1)*vl(1,k)+tm(j,2)*vl(2,k)
      &         +tm(j,3)*vl(3,k)
-          ushell(3*(k-1)+j+12)=tm(j,1)*vl(4,k)+tm(j,2)*vl(5,k)
+          ushell(6*(k-1)+3+j)=tm(j,1)*vl(4,k)+tm(j,2)*vl(5,k)
      &         +tm(j,3)*vl(6,k)
         enddo
       enddo
@@ -248,6 +251,12 @@
         call um4_tri_et(x,gam,ET)
       endif
 !
+      pgauss(:)=0.d0
+      if(ithermal(1).eq.0) then
+        t0l=0.d0
+        t1l=0.d0
+      endif
+!
       do ii=1,3
 !
 !       material data at this thickness level
@@ -270,6 +279,24 @@
           t1l=t1l+temp_grad*aa
         endif
 !
+        if(ithermal(1).eq.0) then
+!         non-thermal: take the elastic constants directly from
+!         elcon (the first us3_materialdata_me call of the run
+!         returns stiff=0, an upstream quirk which is harmless
+!         for US45 but would corrupt the UM4 section stiffness)
+          e=elcon(1,1,imat)
+          un=elcon(2,1,imat)
+          rho=rhcon(1,1,imat)
+          stiff(1)=e
+          stiff(2)=un
+          elconloc(1)=e
+          elconloc(2)=un
+          eth(1)=0.d0
+          eth(2)=0.d0
+          alp(1)=0.d0
+          alp(2)=0.d0
+          alp(3)=0.d0
+        else
         istiff=0
         call us3_materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,
      &       nalcon,imat,amat,iorien,pgauss,orab,ntmat_,
@@ -277,6 +304,7 @@
      &       istiff,elconloc,eth,kode,plicon,nplicon,
      &       plkcon,nplkcon,npmat_,plconloc,mi(1),dtime,ii,
      &       xstiff,ncmat_)
+        endif
 !
         if(mattyp.eq.1) then
           e=stiff(1)
@@ -335,7 +363,15 @@
               Emb=Emb-(Ethf+Ethm)
             endif
 !
-            Smf=matmul(Qin,Emb)
+            if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+              epsloc(1)=Emb(1)
+              epsloc(2)=Emb(2)
+              epsloc(3)=Emb(3)
+              call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
+     &             ntmat_,imat,Smf,Qm)
+            else
+              Smf=matmul(Qin,Emb)
+            endif
             tau=matmul(Qs,Eshear)
 !
           else
@@ -455,7 +491,12 @@
               enddo
             endif
 !
-            Smf=matmul(Qin,epsloc)
+            if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+              call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
+     &             ntmat_,imat,Smf,Qm)
+            else
+              Smf=matmul(Qin,epsloc)
+            endif
             Eshear=matmul(Bsw,ueg)
             tau=matmul(Qs,Eshear)
 !
@@ -499,6 +540,13 @@
 !
 !     thermal forces (flat path only)
 !
+      if(ithermal(1).ne.0.and.
+     &     um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        write(*,*) '*ERROR in resultsmech_um4: thermal loading'
+        write(*,*) '       not supported with plasticity for UM4'
+        call exit(201)
+      endif
+!
       if(ithermal(1).ne.0) then
         if(warped) then
           write(*,*) '*ERROR in resultsmech_um4: thermal loading'
@@ -534,7 +582,46 @@
 !
       if(calcul_fn.eq.1) then
 !
-        if(warped) then
+        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+          if(warped) then
+            call um4w_dirs(xg,konl,Vnpl)
+            call um4pl_Kw(xg,Vnpl,h,ueg,E,un,Qs,mitcmem,
+     &           plicon,nplicon,npmat_,ntmat_,imat,Kshell)
+          endif
+          if(warped) fintg=matmul(Kshell,ueg)
+          if(.not.warped) then
+            do k=1,4
+              do j=1,3
+                ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
+     &               +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
+                ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
+     &               +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+              enddo
+            enddo
+            call um4_center(x,gampl)
+            call um4_tri_et(x,gampl,ETpl)
+            call um4pl_Kf(x,ETpl,h,ushpl,E,un,plicon,nplicon,
+     &           npmat_,ntmat_,imat,Kshell)
+            call um4_Ks(x,Ds,Ks)
+            Kshell=Kshell+Ks
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kshell(k,k)))
+     &             kdmax=dabs(Kshell(k,k))
+            enddo
+!           true internal force: layered integral of B^T sigma
+!           (membrane+bending, plastic) plus elastic shear and
+!           drilling penalty; not the tangent K times u
+            call um4pl_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
+     &           nplicon,npmat_,ntmat_,imat,fintg)
+            fintg=fintg+matmul(Ks,ushpl)
+            fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
+            fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
+            fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
+            fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
+            fintg=matmul(transpose(tmg),fintg)
+          endif
+        elseif(warped) then
           Qinavg=0.5d0*Qinavg
           Qsavg=0.5d0*Qsavg
           call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)

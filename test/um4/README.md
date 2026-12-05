@@ -170,3 +170,41 @@ like any other CalculiX test case.
 `UM4` = MITC4+ assumed membrane strain (recommended);
 `UM4C` = displacement-based membrane (MITC4 control variant).
 See `BUILD_MICROMAMBA.md` in the repository root for build instructions.
+
+## Material nonlinearity: J2 elastoplasticity (total-strain, layered)
+
+If the material of a `UM4` element has a `*PLASTIC` card, the element
+switches to an elastoplastic layered path:
+
+- **Formulation**: total-strain (Hencky/deformation-theory) J2
+  plane-stress radial return on the total strain at each layer.
+  CalculiX user elements do not carry integration-point state
+  (`xstate`), so an incremental flow theory with internal variables is
+  not possible. For monotonic proportional loading the total-strain
+  theory coincides with the incremental J2 theory; **unloading and
+  cyclic loading are not represented** (the response follows the
+  secant/total-theory curve).
+- **Through-thickness integration**: 5-point Simpson (t = -1, -0.5,
+  0, +0.5, +1) for the membrane+bending part; transverse shear and the
+  drilling penalty stay elastic.
+- **Hardening**: the piecewise-linear `*PLASTIC` curve (CalculiX
+  stores it as sigma, eps_pl pairs), first temperature level only;
+  thermal loading combined with `*PLASTIC` is rejected with an error.
+- **Consistent tangent**: the returned stress provides the consistent
+  elastoplastic tangent, so Newton convergence is quadratic while the
+  layer set is fixed.
+- **Internal forces**: the nodal force vector is the true layered
+  integral of B^T sigma (not K_t * u), which is what makes the
+  plastic-hinge reaction plateau exact.
+
+Validation (`run.py`, two-column):
+
+| case | UM4 | reference |
+|---|---|---|
+| Plastic cantilever strip N=32x4, tip pushed to delta = -1.5 | tip force -2.59e-05 | plastic limit load Mp/L = sigma_y*b*t^2/(4L) = 2.5e-05 (perfect plasticity, sigma_y = 10) |
+
+The ~4% overshoot is the discretized (5-layer Simpson) plastic
+section moment. The elastic limit is reproduced exactly: with
+`*PLASTIC, 1e10` the reactions are bit-identical to the linear
+elastic driver, and the layered elastic stiffness equals the
+analytic one to < 1e-12 (unit test).
