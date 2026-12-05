@@ -747,29 +747,78 @@ the per-iteration rotation increment
   reference result because it does not converge yet (see next
   paragraph).
 
-**Remaining issue: the NLGEOM Newton iteration is still not
-fully quadratic.** In every NLGEOM deck the residual decreases
-by a factor ~2 per iteration (or oscillates on a 2-cycle)
-instead of quadratically. ONE real inconsistency between
-residual and assembled stiffness was found and fixed (the
-stale `stiff(1..2)` material data in the residual - see the
-bug-fix note in section 3): that fix removed the wrong
-equilibria, cut total iterations by 10-50%, and the
-previously-divergent full-ring deck now advances further
-(total formulation t~0.25 -> 0.285) but still does not
-converge. The element-level Newton with
-cora_fint/cora_tangent is provably consistent (the tangent is
-an FD of the same residual function) and converges
-quadratically in a standalone driver; the discrepancy is
-therefore still in the element->solver interface. Excluded so
-far: line search (never active), stiffness reuse (ccx
-reassembles each iteration), drilling regularization (pattern
-unchanged with 100x stiffer drilling), stale state (vold
-tracks v, verified by per-iteration dumps), convergence-norm
-degeneracy (with qau fixed the "good" increments converge in
-3-5 iterations, the "bad" ones still crawl), material data
-(the elconloc fix). The slow mode in a minimal cantilever test
-is the tip transverse dof. Next step: compare the ASSEMBLED
-stiffness with an assembled finite difference of the residual
-(dof by dof on the slow mode) inside the solver, outside
-cora_fint.
+**Resolved diagnosis: the ½-rate is an inconsistent tangent
+caused by the non-conservative residual at finite rotations.**
+The planned last check was performed: a diagnostic build of
+`nonlingeo.c` (gated by `CCX_JACCHECK=inc:it`, temporary, not
+committed) compared the ASSEMBLED stiffness, entry by entry
+over all 6*nn columns, with an assembled central finite
+difference of the internal forces evaluated through
+`results()`. Findings:
+
+1. The element->solver interface is CLEAN. At small/moderate
+   rotations (minimal cantilever, increment 3) the assembled
+   stiffness matches the assembled residual Jacobian to
+   3.5e-9 relative on every column, and that deck converges
+   QUADRATICALLY (largest residual 97.6 -> 0.237 -> 2.3e-5 ->
+   0 in its first increments). The assembly of user elements,
+   `add_sm_st`/`add_sm_ei`, the equation numbering and the
+   Newton update are all consistent. (Two conventions cost
+   debugging time and are recorded here: the C `jq` values are
+   1-based FORTRAN positions - C row i spans
+   `[jq[i]-1, jq[i+1]-1)` - and `irow` values are 1-based
+   columns; `nactdof<=0` even means SPC, odd means MPC.)
+
+2. At finite rotations the TRUE Jacobian of the assembled
+   residual is ASYMMETRIC. Measured on a large-load cantilever
+   (state beyond the parametrization limit):
+   J[w21][u21] = +1.16e5 but J[u21][w21] = -2.4e4; on the
+   committed roll-up at kappa*L ~ 1.5 the inconsistency of
+   the assembled stiffness against the true Jacobian reaches
+   2.3% (worst columns: tip ux and w). A conservative
+   (potential-based) internal force MUST have a symmetric
+   tangent: `fint = P^T (K_loc uloc + f_geo)` is a gradient
+   only if P is the EXACT Jacobian of the kinematic map
+   u -> uloc. Conclusion: `cora_projan` deviates from the
+   exact Jacobian of `cora_setup` at large rotations - the
+   projector validation of the checklist (tolerance 1e-8 vs
+   `cora_projuloc_fd`) was run at <= 90 degree rotations where
+   the deviation is below its noise floor. The asymmetry grows
+   with the rotation magnitude (0 at small rotation, ~2% at
+   1.5 rad, tens of % in the diverging states).
+
+3. `cora_tangent` ends with an FD-noise-removal SYMMETRIZATION
+   (`stiff(i,j) = stiff(j,i) = average`). With an asymmetric
+   raw FD this averages away real physics: the observed
+   tangent entry 0.5*(1.16e5 + (-2.4e4)) = 4.57e4 matches the
+   assembled stiffness exactly. The symmetrized tangent is
+   therefore inconsistent with the residual by exactly the
+   Jacobian asymmetry - which destroys the quadratic Newton
+   rate (a 2% tangent error caps the convergence at ~linear)
+   and, at large-rotation cutback states (tens of %), produces
+   the oscillating 2-cycle pattern and the divergence of the
+   full-ring deck.
+
+Consequences for the committed results: within the asymmetry
+(~2% at kappa*L = 2) the NLGEOM answers are also slightly
+path dependent (an elastic problem should be path
+independent); the magnitude is below the current reference
+accuracy but should be quantified after the fix.
+
+Follow-up work (in order):
+(a) validate `cora_projan` against `cora_projuloc_fd` at large
+    rotations (90 degrees to 2*pi) and fix the analytic
+    projector (or its derivation,
+    `doc/us45_cora_projector_derivation.py`);
+(b) once P is the exact Jacobian, the raw FD tangent is
+    symmetric and the symmetrization in `cora_tangent` becomes
+    harmless noise removal again;
+(c) re-run the benchmark set: expect quadratic convergence
+    (2-3 iterations per increment) and the full-ring deck
+    (kappa*L = 2*pi) to converge; regenerate the references
+    and re-do the mesh studies.
+
+Earlier exclusions remain valid: line search (never active),
+stiffness reuse (ccx reassembles each iteration), drilling
+regularization, stale state, convergence-norm degeneracy,
+material data (the elconloc fix).
