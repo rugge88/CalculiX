@@ -68,7 +68,8 @@
      &        ncmat_,nstate_,stiini,vini,ener,eei,enerini,istep,iinc,
      &        reltime,calcul_fn,calcul_qa,calcul_cauchy,nener,
      &        ikin,nal,ne0,thicke,emeini,nelem,ielprop,prop,t0g,t1g)
-      elseif(lakon(nelem)(2:4).eq.'S45') then
+      elseif((lakon(nelem)(2:4).eq.'S45').or.
+     &        (lakon(nelem)(2:3).eq.'M4')) then
 !
 !     user element us45 flat shell element with 4 nodes (5dof)
 !

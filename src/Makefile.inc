@@ -274,6 +274,7 @@ e_c3d_th.f \
 e_c3d_u1.f \
 e_c3d_us3.f \
 e_c3d_us45.f \
+e_c3d_um4.f \
 e_c3d_u.f \
 e_c3d_vlhs.f \
 e_c3d_v1rhs.f \
@@ -926,6 +927,7 @@ updatecontpen_load.f \
 updategeodata.f \
 us3_sub.f \
 us4_sub.f \
+um4_sub.f \
 userefinedmeshs.f \
 userelements.f \
 usermaterials.f \
