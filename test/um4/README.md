@@ -285,12 +285,16 @@ switches to an elastoplastic layered path:
 
 - **Formulation**: total-strain (Hencky/deformation-theory) J2
   plane-stress radial return on the total strain at each layer.
-  CalculiX user elements do not carry integration-point state
-  (`xstate`), so an incremental flow theory with internal variables is
-  not possible. For monotonic proportional loading the total-strain
-  theory coincides with the incremental J2 theory; **unloading and
-  cyclic loading are not represented** (the response follows the
-  secant/total-theory curve).
+  The internal-force path (`resultsmech_um4`) already receives the
+  CalculiX integration-point state arrays (`xstate`/`xstateini`, see
+  `src/resultsmech_um4.f`), but the stiffness path
+  (`e_c3d_um4`) currently does not, so the shipped formulation is
+  total-strain (no internal variables). For monotonic proportional
+  loading the total-strain theory coincides with the incremental J2
+  theory; **unloading and cyclic loading are not represented** (the
+  response follows the secant/total-theory curve). See the
+  flow-theory roadmap below - the plumbing needed for incremental
+  plasticity is smaller than previously assumed.
 - **Through-thickness integration**: 5-point Simpson (t = -1, -0.5,
   0, +0.5, +1) for the membrane+bending part; transverse shear and the
   drilling penalty stay elastic.
@@ -337,3 +341,58 @@ with generated `.frd.ref`/`.dat.ref`.
 Implementation conventions (dof layouts, `plicon` curve order,
 `xstiff` flow, GP numbering, drilling regularization) are
 documented in `UM4_CONVENTIONS.md` at the repository root.
+
+## Roadmap: incremental (flow-theory) plasticity for UM4
+
+The documented divergences (cantilever L/t = 2, pressurized thick
+cylinder B2b under load control) all stem from the deformation
+(Hencky) theory losing ellipticity in non-proportional plastic
+states, where the incremental (flow) theory used by Abaqus/ADINA
+and by CalculiX's own solid elements remains stable. Unlike
+stated in earlier revisions of this document, flow theory IS
+feasible within this fork. Facts checked in the source:
+
+- CalculiX allocates per-integration-point state for every
+  element: `xstate(nstate_,mi(1),ne)`; `nstate_` is driven by the
+  `*DEPVAR` card on the material (`src/allocation.f`).
+- The UM4 internal-force/stress path already receives
+  `xstateini` (start-of-increment) and `xstate` (current)
+  (`src/resultsmech_um4.f`).
+- Only the stiffness path is missing them: `e_c3d_um4` is not
+  passed `xstate`/`xstateini` by the `e_c3d_u` dispatch.
+
+Two routes, in increasing order of cleanliness:
+
+1. **Self-managed history (no dispatch change).** Keep
+   `eps_pl` per (element, gp, layer) in a private Fortran module
+   (pattern: `um4w_mod` in `src/um4w_sub.f`). `e_c3d_um4` already
+   receives `istep`, `iinc`, `dtime`, `reltime`, `vold`: detect a
+   new increment by the `(istep,iinc)` pair, snapshot the state,
+   iterate on it, commit when the increment counter advances,
+   restore the snapshot on a cutback (same `iinc`, changed
+   `dtime`). Cost: ~1-2 days plus validation. Risk: commit/rollback
+   logic must be exact (restart files would also need the module
+   state serialized).
+
+2. **Plumb `xstate` through the dispatch (recommended).** Add
+   `xstate`, `xstateini`, `nstate_` to the `e_c3d_um4` argument
+   list and the `e_c3d_u` call (a few lines, same fork pattern as
+   the existing user-element dispatch). Then implement the
+   standard CalculiX flow: elastic predictor from the
+   start-of-increment state, radial return per layer with the
+   isotropic hardening slope, write the updated `xstate` in the
+   stress update (as `resultsmech_*` does for native elements),
+   and use the consistent (algorithmic) tangent - which is
+   positive definite for hardening, removing the quasi-Newton
+   workarounds. Layer storage: with `*USER ELEMENT,...
+   INTEGRATIONPOINTS=12` and `*DEPVAR 4` there are 48 slots,
+   enough for 4 gp x 5 layers x 1 scalar + spare. Cost: about a
+   week including unit tests and reference regeneration.
+
+Acceptance tests for the switch: the whole `run.py` suite must
+stay green (converged results are unchanged by construction, only
+the iteration paths change, so `.frd.ref` of the elpl decks must
+be regenerated); and the two currently diverging cases -
+`bendpl` at L/t = 2 and `cylthick_press_um4` (B2b) - must converge
+to the S8/C3D20 references. Unloading/cyclic response would then
+be physically represented for the first time.
