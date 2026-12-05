@@ -299,7 +299,7 @@
 !     extraction by construction (element independent corotational
 !     approach, cf. Rankin/Brogan and Garcea et al.)
 !
-      SUBROUTINE cora_projuloc(xd,x0,vl,nn,uloc,proj)
+      SUBROUTINE cora_projuloc_fd(xd,x0,vl,nn,uloc,proj)
 !
       IMPLICIT NONE
 !
@@ -362,6 +362,342 @@
             proj(i,idof)=(ulp(i)-ulm(i))/(2.d0*h)
          enddo
       enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_projan: corotational local displacements and their
+!     analytic derivatives with respect to the nodal degrees of
+!     freedom (the corotational projector). Analytic counterpart
+!     of cora_projuloc_fd: the frame Jacobians are obtained by
+!     differentiating the frame construction of cora_axes, and
+!     the sensitivity of the relative frame rotation vector psi
+!     uses the inverse right Jacobian of SO(3) applied to the
+!     spatial increment of the relative rotation. Consistent with
+!     cora_setup by construction (same kinematic map), at a cost
+!     of a few frame evaluations instead of 6*nn*2.
+!
+      SUBROUTINE cora_projan(xd,x0,vl,nn,uloc,proj)
+!
+      IMPLICIT NONE
+!
+      INTEGER nn,i,j,k,m,c,p,i1,i2
+      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      REAL*8 uloc(6*nn),proj(6*nn,6*nn)
+      REAL*8 tm(3,3),tm0(3,3),psi(3),th(3),dg(3),ddv(3),cd(3),c0(3)
+      REAL*8 xloc(4,3),nv(3),d1(3),w1(3)
+      REAL*8 a(3),b(3),sk(3,3),jv(3,3),jn(3,3),jd(3,3),jw(3,3)
+      REAL*8 je1(3,3),je2(3,3),gv(3),cc(3)
+      REAL*8 dt(3,3,3,4),jpsi(3,3,4),wc(3,3),om(3),jp(3,3),vv(3)
+      REAL*8 dn,dw,dd,de1,phi,c1,c2,dij
+!
+      call cora_axes(x0,nn,tm0)
+      call cora_axes(xd,nn,tm)
+      call cora_psi(tm,tm0,psi)
+!
+      do k=1,3
+         cd(k)=0.d0
+         c0(k)=0.d0
+         do i=1,nn
+            cd(k)=cd(k)+xd(i,k)
+            c0(k)=c0(k)+x0(i,k)
+         enddo
+         cd(k)=cd(k)/dble(nn)
+         c0(k)=c0(k)/dble(nn)
+      enddo
+!
+!     local displacements (identical to cora_setup)
+!
+      do i=1,nn
+         do k=1,3
+            dg(k)=x0(i,k)-c0(k)
+            ddv(k)=xd(i,k)-cd(k)
+            th(k)=vl(3+k,i)-psi(k)
+         enddo
+         do k=1,3
+            xloc(i,k)=tm0(k,1)*dg(1)+tm0(k,2)*dg(2)
+     &           +tm0(k,3)*dg(3)
+            uloc(6*(i-1)+k)=tm(k,1)*ddv(1)+tm(k,2)*ddv(2)
+     &           +tm(k,3)*ddv(3)-xloc(i,k)
+            uloc(6*(i-1)+3+k)=tm(k,1)*th(1)+tm(k,2)*th(2)
+     &           +tm(k,3)*th(3)
+         enddo
+      enddo
+!
+!     frame ingredients needed by the Jacobians: element normal
+!     (unnormalized nv) and first edge direction d1
+!
+      do k=1,3
+         nv(k)=0.d0
+         d1(k)=xd(2,k)-xd(1,k)
+      enddo
+      do i=1,nn
+         i1=i+1
+         if(i1.gt.nn) i1=1
+         i2=i1+1
+         if(i2.gt.nn) i2=1
+         cc(1)=(xd(i1,2)-xd(i,2))*(xd(i2,3)-xd(i1,3))
+     &        -(xd(i1,3)-xd(i,3))*(xd(i2,2)-xd(i1,2))
+         cc(2)=(xd(i1,3)-xd(i,3))*(xd(i2,1)-xd(i1,1))
+     &        -(xd(i1,1)-xd(i,1))*(xd(i2,3)-xd(i1,3))
+         cc(3)=(xd(i1,1)-xd(i,1))*(xd(i2,2)-xd(i1,2))
+     &        -(xd(i1,2)-xd(i,2))*(xd(i2,1)-xd(i1,1))
+         do k=1,3
+            nv(k)=nv(k)+cc(k)
+         enddo
+      enddo
+      dn=dsqrt(nv(1)*nv(1)+nv(2)*nv(2)+nv(3)*nv(3))
+      de1=d1(1)*tm(3,1)+d1(2)*tm(3,2)+d1(3)*tm(3,3)
+      do k=1,3
+         w1(k)=d1(k)-de1*tm(3,k)
+      enddo
+      dw=dsqrt(w1(1)*w1(1)+w1(2)*w1(2)+w1(3)*w1(3))
+!
+!     frame Jacobians per node p and psi sensitivity
+!
+      phi=dsqrt(psi(1)*psi(1)+psi(2)*psi(2)+psi(3)*psi(3))
+      if(phi.gt.1.d-8) then
+         c1=(1.d0-dcos(phi))/(phi*phi)
+         c2=(phi-dsin(phi))/(phi*phi*phi)
+      else
+         c1=0.d0
+         c2=0.d0
+      endif
+!
+      do p=1,nn
+!
+!        J_v: derivative of the (unnormalized) normal direction
+!        nv = sum_i a_i x b_i with a_i = x_{i+1}-x_i, b_i =
+!        x_{i+2}-x_{i+1} (mod nn); d(a x b)/dx_p gives -skew(b)
+!        for the a-part and +skew(a) for the b-part
+!
+         do k=1,3
+            do c=1,3
+               jv(k,c)=0.d0
+            enddo
+         enddo
+         do i=1,nn
+            i1=i+1
+            if(i1.gt.nn) i1=1
+            i2=i1+1
+            if(i2.gt.nn) i2=1
+            do k=1,3
+               a(k)=xd(i1,k)-xd(i,k)
+               b(k)=xd(i2,k)-xd(i1,k)
+            enddo
+            if(i1.eq.p) call cora_skadd(jv,b,-1.d0)
+            if(i.eq.p)  call cora_skadd(jv,b, 1.d0)
+            if(i2.eq.p) call cora_skadd(jv,a, 1.d0)
+            if(i1.eq.p) call cora_skadd(jv,a,-1.d0)
+         enddo
+!
+!        J_n = (I - e3 e3^T) J_v / |nv|
+!
+         do k=1,3
+            do c=1,3
+               dd=0.d0
+               do m=1,3
+                  dd=dd+tm(3,m)*jv(m,c)
+               enddo
+               jn(k,c)=(jv(k,c)-tm(3,k)*dd)/dn
+            enddo
+         enddo
+!
+!        J_d = (delta_{2,p} - delta_{1,p}) I ;
+!        g = J_d e3 + J_n^T d ;
+!        J_w = J_d - e3 g^T - (d.e3) J_n
+!
+         do k=1,3
+            do c=1,3
+               jd(k,c)=0.d0
+            enddo
+            jd(k,k)=0.d0
+         enddo
+         if(p.eq.2) then
+            do k=1,3
+               jd(k,k)=1.d0
+            enddo
+         endif
+         if(p.eq.1) then
+            do k=1,3
+               jd(k,k)=-1.d0
+            enddo
+         endif
+         do k=1,3
+            gv(k)=0.d0
+            do c=1,3
+               gv(k)=gv(k)+jd(k,c)*tm(3,c)+jn(c,k)*d1(c)
+            enddo
+         enddo
+         do k=1,3
+            do c=1,3
+               jw(k,c)=jd(k,c)-tm(3,k)*gv(c)-de1*jn(k,c)
+            enddo
+         enddo
+!
+!        J_e1 = (I - e1 e1^T) J_w / |w|
+!
+         do k=1,3
+            do c=1,3
+               dd=0.d0
+               do m=1,3
+                  dd=dd+tm(1,m)*jw(m,c)
+               enddo
+               je1(k,c)=(jw(k,c)-tm(1,k)*dd)/dw
+            enddo
+         enddo
+!
+!        J_e2 = skew(e3) J_e1 - skew(e1) J_n
+!
+         do c=1,3
+            je2(1,c)=tm(3,2)*je1(3,c)-tm(3,3)*je1(2,c)
+     &           -tm(1,2)*jn(3,c)+tm(1,3)*jn(2,c)
+            je2(2,c)=tm(3,3)*je1(1,c)-tm(3,1)*je1(3,c)
+     &           -tm(1,3)*jn(1,c)+tm(1,1)*jn(3,c)
+            je2(3,c)=tm(3,1)*je1(2,c)-tm(3,2)*je1(1,c)
+     &           -tm(1,1)*jn(2,c)+tm(1,2)*jn(1,c)
+         enddo
+!
+!        store the frame Jacobians dt(k,m,c,p) = dtm(k,m)/dx_p(c)
+!
+         do c=1,3
+            do m=1,3
+               dt(1,m,c,p)=je1(m,c)
+               dt(2,m,c,p)=je2(m,c)
+               dt(3,m,c,p)=jn(m,c)
+            enddo
+         enddo
+!
+!        psi sensitivity: for each coordinate direction c the
+!        spatial increment of the relative rotation is obtained
+!        from Dt_c^T tm, and the Lie algebra increment follows from
+!        the inverse right Jacobian J_r(psi)^-1
+!
+         do c=1,3
+            do i=1,3
+               do j=1,3
+                  dd=0.d0
+                  do k=1,3
+                     dd=dd+dt(k,i,c,p)*tm(k,j)
+                  enddo
+                  wc(i,j)=dd
+               enddo
+            enddo
+            om(1)=0.5d0*(wc(3,2)-wc(2,3))
+            om(2)=0.5d0*(wc(1,3)-wc(3,1))
+            om(3)=0.5d0*(wc(2,1)-wc(1,2))
+!
+!           left Jacobian J_l = I + c1 psi^ + c2 psi^2, with
+!           psi^2 v = psi (psi.v) - phi^2 v (the inverse of J_l
+!           maps the spatial increment of the relative rotation to
+!           the increment of the rotation vector)
+!
+            do k=1,3
+               do m=1,3
+                  jp(k,m)=0.d0
+               enddo
+               jp(k,k)=1.d0-c2*phi*phi
+            enddo
+            jp(1,2)=jp(1,2)-c1*psi(3)
+            jp(1,3)=jp(1,3)+c1*psi(2)
+            jp(2,1)=jp(2,1)+c1*psi(3)
+            jp(2,3)=jp(2,3)-c1*psi(1)
+            jp(3,1)=jp(3,1)-c1*psi(2)
+            jp(3,2)=jp(3,2)+c1*psi(1)
+            do k=1,3
+               do m=1,3
+                  jp(k,m)=jp(k,m)+c2*psi(k)*psi(m)
+               enddo
+            enddo
+            call cora_sol3(jp,om,vv)
+            do m=1,3
+               jpsi(m,c,p)=vv(m)
+            enddo
+         enddo
+      enddo
+!
+!     assemble the projector blocks
+!
+      do i=1,6*nn
+         do j=1,6*nn
+            proj(i,j)=0.d0
+         enddo
+      enddo
+      do i=1,nn
+         do j=1,nn
+            dij=0.d0
+            if(i.eq.j) dij=1.d0
+            do k=1,3
+               do c=1,3
+                  dd=tm(k,c)*(dij-1.d0/dble(nn))
+                  do m=1,3
+                     dd=dd+dt(k,m,c,j)*(xd(i,m)-cd(m))
+                  enddo
+                  proj(6*(i-1)+k,6*(j-1)+c)=dd
+                  proj(6*(i-1)+k,6*(j-1)+3+c)=0.d0
+                  dd=0.d0
+                  do m=1,3
+                     dd=dd+dt(k,m,c,j)*(vl(3+m,i)-psi(m))
+     &                    -tm(k,m)*jpsi(m,c,j)
+                  enddo
+                  proj(6*(i-1)+3+k,6*(j-1)+c)=dd
+                  proj(6*(i-1)+3+k,6*(j-1)+3+c)=tm(k,c)*dij
+               enddo
+            enddo
+         enddo
+      enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_skadd: add s * skew(v) to the 3x3 matrix jm
+!
+      SUBROUTINE cora_skadd(jm,v,s)
+!
+      IMPLICIT NONE
+!
+      INTEGER k
+      REAL*8 jm(3,3),v(3),s
+!
+      jm(1,2)=jm(1,2)-s*v(3)
+      jm(1,3)=jm(1,3)+s*v(2)
+      jm(2,1)=jm(2,1)+s*v(3)
+      jm(2,3)=jm(2,3)-s*v(1)
+      jm(3,1)=jm(3,1)-s*v(2)
+      jm(3,2)=jm(3,2)+s*v(1)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_sol3: solve the 3x3 linear system jm x = rhs
+!
+      SUBROUTINE cora_sol3(jm,rhs,x)
+!
+      IMPLICIT NONE
+!
+      INTEGER k
+      REAL*8 jm(3,3),rhs(3),x(3),det,idd
+!
+      det=jm(1,1)*(jm(2,2)*jm(3,3)-jm(2,3)*jm(3,2))
+     &     -jm(1,2)*(jm(2,1)*jm(3,3)-jm(2,3)*jm(3,1))
+     &     +jm(1,3)*(jm(2,1)*jm(3,2)-jm(2,2)*jm(3,1))
+      if(dabs(det).lt.1.d-30) then
+         write(*,*) '*ERROR in cora_sol3: singular system'
+         call exit(201)
+      endif
+      idd=1.d0/det
+      x(1)=idd*((jm(2,2)*jm(3,3)-jm(2,3)*jm(3,2))*rhs(1)
+     &     -(jm(1,2)*jm(3,3)-jm(1,3)*jm(3,2))*rhs(2)
+     &     +(jm(1,2)*jm(2,3)-jm(1,3)*jm(2,2))*rhs(3))
+      x(2)=idd*(-(jm(2,1)*jm(3,3)-jm(2,3)*jm(3,1))*rhs(1)
+     &     +(jm(1,1)*jm(3,3)-jm(1,3)*jm(3,1))*rhs(2)
+     &     -(jm(1,1)*jm(2,3)-jm(1,3)*jm(2,1))*rhs(3))
+      x(3)=idd*((jm(2,1)*jm(3,2)-jm(2,2)*jm(3,1))*rhs(1)
+     &     -(jm(1,1)*jm(3,2)-jm(1,2)*jm(3,1))*rhs(2)
+     &     +(jm(1,1)*jm(2,2)-jm(1,2)*jm(2,1))*rhs(3))
 !
       RETURN
       END
@@ -514,7 +850,7 @@
       REAL*8 uloc(6*nn),proj(6*nn,6*nn),floc(6*nn),fgeo(6*nn)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),yloc(4,3)
 !
-      call cora_projuloc(xd,x0,vl,nn,uloc,proj)
+      call cora_projan(xd,x0,vl,nn,uloc,proj)
       call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
       floc=matmul(kloc,uloc)
       call cora_fgeo(yloc,uloc,nn,dm,fgeo)
@@ -606,13 +942,12 @@
 !     cora_kg: initial stress (geometric) stiffness matrix of the
 !     corotational element for linear buckling:
 !
-!        K_g = P^T [ int G^T S(N) G dA ] P
+!        K_g = int G^T S(N) G dA
 !
-!     with G the translation gradient matrix, S(N) the stress
+!     with G the translation gradient matrix and S(N) the stress
 !     matrix built from the membrane forces fm = (Nx,Ny,Nxy) of
-!     the prestressed state (element mean, thickness integrated)
-!     and P the corotational projector evaluated at the prestressed
-!     configuration. The returned matrix is the classical stress
+!     the prestressed state (element mean, thickness integrated).
+!     The returned matrix is the classical stress
 !     stiffness (positive under tension); the caller must negate it
 !     for the CalculiX buckling matrix convention.
 !
@@ -623,14 +958,11 @@
       INTEGER nn,lds,i,j,k,ig,i9
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 fm(3),stiff(lds,6*nn),xloc(4,3)
-      REAL*8 uloc(6*nn),proj(6*nn,6*nn)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),yloc(4,3)
       REAL*8 gp(2),r,s,detJm,detinvJm
       REAL*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
       REAL*8 dNx(4),dNy(4),gt(6,6*nn),sg(6,6)
       REAL*8 kgl(6*nn,6*nn),dd
-!
-      call cora_projuloc(xd,x0,vl,nn,uloc,proj)
 !
       gp(1)=-0.577350269189626d0
       gp(2)=+0.577350269189626d0

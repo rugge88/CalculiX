@@ -132,9 +132,24 @@ plate element with 6 DOFs per node, e.g. also US3):
   - translations: `u_loc,i = tm (xd,i - cd) - tm0 (x0,i - c0)`
     (rigid translation and rotation exactly filtered),
   - rotations: `θ_loc,i = tm (θ_i - ψ)` (relative to the frame).
-- `cora_projuloc(...)`: the corotational projector
-  `P = ∂u_loc/∂u` by central finite differences of the (cheap)
-  kinematic map.
+- `cora_projan(...)`: the corotational projector
+  `P = ∂u_loc/∂u` **analytically**. The frame Jacobians are the
+  exact derivatives of the frame construction of `cora_axes`
+  (`J_v` from the edge cross products, `J_n` of the normal,
+  `J_w`/`J_e1`/`J_e2` of the first-edge direction), and the
+  sensitivity of the relative frame rotation vector `psi` maps
+  the spatial increment `dw = vee(dQ Q^T)` through the inverse
+  LEFT Jacobian of SO(3): `dpsi = J_l(psi)^-1 dw`, with
+  `J_l = I + ((1-cos phi)/phi^2) psi^ + ((phi-sin phi)/phi^3) psi^2`.
+  (Warning: with this increment convention the correct map is
+  the *left* Jacobian, not the right one.) The full derivation
+  and its symbolic verification (SymPy, exact arithmetic) are
+  in `doc/us45_cora_projector_derivation.py` and
+  `doc/us45_cora_projector_derivation.pdf`.
+- `cora_projuloc_fd(...)`: the same projector by central finite
+  differences of the kinematic map. Kept only for validation
+  (the FD projector carries ~2e-5 cancellation noise on the
+  psi-sensitivity blocks); `cora_fint` uses `cora_projan`.
 - `cora_fint(...)`: conservative internal force
   `f_int = Pᵀ (K_loc u_loc + f_geo(u_loc))` — the derivative of
   the local strain energy (small strain part + local
@@ -261,6 +276,13 @@ annulus by 0.2% and Vlasov by 0.2% on the tip values (both have
 finite membrane stresses, so the correction is real; the
 US45-S8R agreement of the Vlasov case improves from +0.19% to
 -0.13%). The `.dat.ref` files were regenerated accordingly.
+The later switch from the finite-difference to the analytic
+projector (`cora_projan`) changed the Newton paths but not the
+answers: final states identical to ~1e-6 relative, buckling
+loads and the linear `beamb` regression bit-identical; the
+references were regenerated again for the decks whose printed
+convergence history changed (roll-up, L-shape, twist,
+right-angle, annulus, Vlasov, post-buckling).
 
 The Vlasov case deserves a comment. In the *linear* regime the US45
 model converges to the analytic Vlasov solution (shear center at
@@ -286,11 +308,17 @@ expected for a linear flat shell element with a corotational
 frame.
 
 Wall-clock times (1 CPU, debug build) for the committed decks:
-US45 3-40 s per case; the equivalent-convergence S8R meshes run
-2-13 s. The US45 corotational cost is dominated by the numerical
-projector/tangent (approx. 50 kinematic evaluations per element
-per assembly); an analytic projector/tangent is the natural
-follow-up optimization.
+US45 1-25 s per case; the equivalent-convergence S8R meshes run
+2-13 s. The projector is analytic (`cora_projan`): each internal
+force evaluation costs one frame construction plus O(nn^2)
+algebra instead of 6*nn*2 kinematic evaluations, which made the
+NLGEOM decks 5.6-6.9x faster end-to-end (Vlasov 71 to 13 s,
+roll-up 171 to 25 s, annulus 69 to 11 s) with unchanged results
+(final states identical to ~1e-6; some decks now converge with
+fewer increments). The consistent tangent is still obtained by
+element-level central differences of `cora_fint`, but each of
+its 48 evaluations is now cheap, so the tangent no longer
+dominates the cost.
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -380,3 +408,65 @@ Any change to the strain measure changes all reference results
 by the physical amount of the change; quantify it (dominant
 components, not the 1e-9 noise) and regenerate the references
 with the reason recorded.
+
+## 5. Recipe: adding a new geometrically nonlinear shell element
+
+Step-by-step recipe for putting another flat shell/plate element
+(US3, a quadratic Q8, ...) on top of the corotational machinery.
+Everything in `src/cora2d.f` except `cora_fgeo`/`cora_kg` is
+element independent.
+
+**What the element must provide (its local, linear ingredients):**
+
+1. The local stiffness matrix `K_loc(6*nn, 6*nn)` in the element
+   local frame, per node ordered `[u, v, w, rx, ry, rz]`
+   (translations first, then rotations). US45 assembles it as
+   `Kshell` in `e_c3d_us45.f`.
+2. The thickness-integrated membrane modulus `Dm(3,3)` (plane
+   stress `t*D`), used by the Green-Lagrange correction.
+3. Shape functions and membrane strain-displacement matrices
+   in LOCAL coordinates: for Q4 the existing `us4_Ni` (geometry
+   Jacobian, dN/dx, dN/dy) and `us4_Bmi` (membrane B-matrix).
+   These are the ONLY element-specific pieces that
+   `cora_fgeo`/`cora_kg` call.
+
+**What `cora2d.f` provides for free (element independent):**
+
+- `cora_axes`, `cora_tmg`, `cora_psi`, `cora_setup`: frames,
+  transformations, pseudo-rotation, corotated local displacements.
+- `cora_projan`: the analytic projector (frame Jacobians +
+  inverse left Jacobian of SO(3)), shared by the residual.
+- `cora_fint`: conservative internal force `P^T (K_loc u_loc +
+  f_geo)`.
+- `cora_tangent`: consistent tangent by central differences of
+  `cora_fint` — nothing to write for a new element.
+- `cora_kg`: linear buckling matrix (needs only the local shape
+  functions, see below).
+
+**What must be adapted for a new element (Q4-specific today):**
+
+- `cora_fgeo` and `cora_kg` call `us4_Ni`/`us4_Bmi` (bilinear Q4
+  kinematics). For a T3 element write a linear-triangle version
+  of those two (constant Jacobian, simpler); for a Q8 write the
+  quadratic counterparts. The structure of both routines
+  (Gauss loop, gradient matrix, stress matrix) does not change.
+- The `e_c3d_u*` / `resultsmech_u*` hook-up: copy the NLGEOM and
+  buckling branches of `e_c3d_us45.f` / `resultsmech_us45.f`
+  (xg0 bookkeeping, vl6 from vold, cora_setup/cora_fint/
+  cora_tangent calls; buckling: fm from stx, cora_kg, tmg
+  mapping, sm = -K_g, s = 0).
+
+**Validation checklist for the new element:**
+
+1. Projector: compare `cora_projan` against `cora_projuloc_fd`
+   on (a) the undeformed element, (b) a ~90 degree rigid
+   rotation, (c) generic deformation + nodal rotations.
+   Tolerance ~1e-8 (the FD reference itself carries ~2e-5
+   noise on the psi blocks; use a clean external FD if in
+   doubt — see `doc/us45_cora_projector_derivation.py`).
+2. Objectivity: rigid rotation of a stressed element gives
+   f_int ~ 0 at any magnitude.
+3. Convergence: first-order mesh convergence on a bending
+   benchmark (roll-up) in the linear range.
+4. The full benchmark set of section 3, comparing against S8R
+   (or the literature value) before regenerating references.
