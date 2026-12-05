@@ -21,6 +21,8 @@ exits non-zero if a check fails.
 | Clamped square plate, t/L=0.01, N=8 | 1.5802e-3 | 1.575e-3 (analytic) | Kirchhoff solution |
 | Straight cantilever strip N=32 | -15.500 | -15.503 | beam theory PL³/3EI |
 | Curved (quarter-circle) strip N=32 | -2.123 | -2.387 | ASDShellQ4 (OpenSees), N=64 converged |
+| Cantilever strip in torsion N=32x4, tip twist | 0.6015 | 0.640 | St. Venant ML/(GJ), b x t section (end effects ~6%) |
+| Thin-walled tube in torsion (closed cylinder) N=16x32, tip twist | 0.3214 | 0.3183 | Bredt TL/(GJ), J = 2*pi*R^3*t |
 | Clamped cylinder t=0.01, N=16, max radial u | 0.0134 | 0.010–0.013 | cross-element window (UM4/UM4C/US45/S8) |
 | Clamped cylinder t=0.001, N=16, max radial u | 0.326 (bounded) | 0.33 / 0.91 | see "documented phenomenon" below |
 
@@ -84,6 +86,8 @@ Regenerate with `CCX=/path/to/CalculiX python3 make_images.py` (writes to `img/`
 | Clamped square plate, N=48 (max w = 1.5847e-3 vs Kirchhoff 1.575e-3) | ![Plate](img/plate_um4_n48.png) |
 | Curved cantilever strip, N=32 (tip uy = -2.12 vs ASDShellQ4 -2.39) | ![Strip](img/strip_curved_um4_n32.png) |
 | Clamped cylinder t=0.01, N=32 (max radial u in cross-element window) | ![Cylinder](img/cyl_clamped_um4_n32_t001.png) |
+| Cantilever strip in torsion N=32x4 (twist = 0.602 rad vs St. Venant 0.640) | ![Torsion strip](img/torsion_um4_n32x4.png) |
+| Thin-walled tube in torsion N=16x32 (twist = 0.321 rad vs Bredt 0.318) | ![Tube torsion](img/cyl_torsion_um4_n16x32.png) |
 
 ## Element usage
 
