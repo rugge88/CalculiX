@@ -329,17 +329,17 @@ the committed reference results in `test/*.dat.ref`:
 
 | case | literature source | US45 (committed) | reference |
 |------|-------------------|------------------|-----------|
-| `us45nlrollup` | cantilever under end moment (Belytschko/Glaum-Limmer/Schleicher) | tip (ux,uz)=(-5.812,-7.294) | analytic (-5.454,-7.081) |
-| `us45nllshape` | L-shaped plate (Belytschko & Levy) | tip ux=-5.96 | S8R -5.55 (-7%) |
-| `us45nltwist` | twisted beam 90° (MacNeal & Harder), scaled load | tip uy=0.164 | S8R 0.156 (-5%) |
+| `us45nlrollup` | cantilever under end moment (Belytschko/Glaum-Limmer/Schleicher) | tip (ux,uz)=(-5.4530,-7.0815), ry_tip=2.000000 | analytic (-5.4535,-7.0807): 0.01% (see the bug note below) |
+| `us45nllshape` | L-shaped plate (Belytschko & Levy) | tip ux=-6.01 | S8R -5.55 (see below) |
+| `us45nltwist` | twisted beam 90° (MacNeal & Harder), scaled load | tip uy=0.171 | S8R 0.156 (see below) |
 | `us45nltwist1inc` | same deck, 90° twist in a SINGLE increment | equals the 20-increment result to 2e-4 | path-independence regression of the exact rotation extraction |
-| `us45nlrightangle` | right angle cantilever (Belytschko & Hsieh) | tip ux=-9.38 | S8R -9.66 (+3%) |
-| `us45nlannulus` | slit annular plate (Simo & Fox) | end uz=±8.7 | S8R ±9.2 (-6%) after the exact rotation extraction (was -14%) |
-| `us45nlvlasov` | non-uniform (Vlasov) torsion of an open semicircular section, end torque | phi(L)=0.8220 | S8R NLGEOM 0.8231 (-0.13%) |
-| `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0495, 4.249, 9.757 | analytic 1x, 4x, 9x (+2.1% at 20x2, +0.9% at 40x2); S8R 1.0280 |
-| `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3169 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
-| `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.512 P_cr, softening branch | S8R within 0.3% along the whole path |
-| `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-10.243,-6.509), ry_tip = pi | analytic (-10,-6.366): +2.4% at 40x1; halves at 80x1 (O(h), see below) |
+| `us45nlrightangle` | right angle cantilever (Belytschko & Hsieh) | tip ux=-9.43 | S8R -9.66 (-2.4%) |
+| `us45nlannulus` | slit annular plate (Simo & Fox) | end z=17.32 | S8R 18.46 (-6%) after the exact rotation extraction (was -14%) |
+| `us45nlvlasov` | non-uniform (Vlasov) torsion of an open semicircular section, end torque | phi(L)=0.822 | S8R NLGEOM 0.8231 (-0.13%); unchanged to 3 digits by the bug fix |
+| `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0323, 4.180, 9.602 | analytic 1x, 4x, 9x (+0.4% at 20x2, first order); S8R 1.0280 |
+| `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3162 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
+| `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.514 P_cr, softening branch | S8R within 0.3% along the whole path |
+| `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-10.000000,-6.3678), ry_tip = pi | analytic (-10,-6.3662): uz +0.03% at 40x1 (see the mesh study below) |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -385,12 +385,19 @@ Mesh convergence for the roll-up (analytic target
 
 | elements | ux error | uz error |
 |----------|----------|----------|
-| 40 | 6.6% | 3.0% |
-| 80 | 3.3% | 1.6% |
+| 40 | 0.008% | 0.011% |
+| 80 | 0.002% | 0.003% |
 
-i.e. first order convergence towards the exact solution, as
-expected for a linear flat shell element with a corotational
-frame.
+The tip rotation is exactly 2.000000 rad on both meshes (the
+analytic value): the constant-moment elastica has constant
+curvature, which the corotational flat element reproduces
+exactly, so the residual error is pure roundoff and the mesh
+refinement only removes the (already negligible) membrane
+correction. NOTE: an earlier version of this table reported
+6.6%/3.0% (40) and 3.3%/1.6% (80) and "first order
+convergence"; those errors were not discretization but the
+residual material-data bug described below, which biased the
+committed results by up to 6.6%.
 
 The same convergence study for the semi-ring closure
 (`us45nlringclose`, analytic target tip `(ux,uz)=(-10,-6.3662)`,
@@ -398,12 +405,15 @@ The same convergence study for the semi-ring closure
 
 | elements | ux error | uz error | rotation error at x=2.5 |
 |----------|----------|----------|-------------------------|
-| 40 | 2.4% | 2.2% | +7.3% (0.8424 vs 0.7854) |
-| 80 | 1.3% | 1.2% | +3.7% (0.8147 vs 0.7854) |
+| 40 | <1e-6% | 0.026% | 0 (0.7853982 vs pi/4) |
+| 80 | <1e-6% | 0.006% | 0 (0.7853982 vs pi/4) |
 
-All errors halve with the mesh (first order, as for the
-roll-up): the deviation from the elastica is pure
-discretization, not a missing term in the formulation.
+Also here the earlier table (+2.4%/+7.3% at 40 elements,
+halving with the mesh) was the residual material-data bug,
+not discretization: with the bug fixed the semi-ring closes
+onto the elastica to 4-5 digits already at 40 elements.
+(The 80-element deck needs `INC` raised on `*STEP` because the
+rotation-controlled path takes many small increments.)
 
 Why the deck imposes an end **rotation** instead of an end
 moment: a moment is a dead load whose lever arm collapses as
@@ -444,6 +454,51 @@ references of the decks whose `.dat` files changed were
 regenerated (annulus, L-shape, post-buck, right-angle,
 roll-up, twist) and `us45nlringclose` was added with its
 own reference.
+
+### Bug fix: the residual used stale material data
+
+**Root cause.** `resultsmech_us45.f` read the elastic constants
+for the NLGEOM residual as `e=stiff(1)`, `un=stiff(2)` right
+after calling `us3_materialdata_me` with `istiff=0`. With
+`istiff=0` that routine only INTERPOLATES the material data
+(into `elconloc`); the array `stiff` is filled only in the
+`istiff=1` branch and by `linel`. The residual therefore used
+whatever stale content `stiff` carried from earlier
+evaluations (other elements, other gauss points, other
+decks): for the roll-up E was effectively wrong by a factor
+~2, on other decks it happened to be nearly right. The tangent
+(`e_c3d_us45.f`) always used the correctly interpolated data,
+so the assembled Newton operator was inconsistent with the
+residual it was supposed to linearize. Two symptoms, exactly
+the ones documented in section 6: (a) the ~1/2-consistent
+iteration (residual halving per iteration or 2-cycles
+instead of quadratic convergence), and (b) convergence to the
+WRONG equilibrium - the committed references were biased by
+up to 6.6% (roll-up tip) / 2.4% (semi-ring) / 2.1% (Euler
+buckling factor) against the analytic values, which had been
+mis-attributed to discretization error in the mesh studies
+above.
+
+**Fix.** Read `e=elconloc(1)`, `un=elconloc(2)` in both places
+(the athermal call and the thermal-loads call). This is our
+bug in the US45 hook, not a core CalculiX issue.
+
+**Impact.** Accuracy: roll-up tip (-5.8123,-7.2936) ->
+(-5.4530,-7.0815) vs analytic (-5.4535,-7.0807), tip rotation
+2.05 -> 2.000000 rad; semi-ring tip (-10.243,-6.509) ->
+(-10.000000,-6.367834) with ry=pi exact; Euler buckling
+fundamental factor 1.0495 -> 1.0323 (analytic 1.02808);
+plate buckling and Vlasov/post-buckling essentially
+unchanged (the stale data happened to be correct there).
+Convergence: total Newton iterations per deck drop by
+10-50% (L-shape 94 -> 47, right angle 108 -> 63, roll-up
+794 -> 513, semi-ring 931 -> 779; single-increment twist 5 ->
+3), but the iteration is STILL not quadratic (the ~1/2 rate
+persists on the transverse-tip mode): the stale data was one
+real inconsistency between residual and tangent, not the whole
+story of section 6. All `.dat.ref` were regenerated from the
+fixed runs; the mesh-convergence tables above were recomputed
+from scratch.
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -692,26 +747,29 @@ the per-iteration rotation increment
   reference result because it does not converge yet (see next
   paragraph).
 
-**Pre-existing issue: the NLGEOM Newton iteration is only
-~1/2-consistent.** In every NLGEOM deck (committed ones included,
-since the first NLGEOM commit) the residual decreases by a factor
-~2 per iteration (or oscillates on a 2-cycle) instead of
-quadratically: 4-20+ iterations per increment where 2-3 should
-suffice. The final answers are correct (linear loads: exact;
-mesh studies: clean O(h)). Element level, Newton with
-cora_fint/cora_tangent is provably consistent (the tangent is an
-FD of the same residual function) and converges quadratically in
-a standalone driver. The discrepancy is therefore in the
-element->solver interface. Excluded so far: line search (never
-active), stiffness reuse (ccx reassembles each iteration),
-drilling regularization (pattern unchanged with 100x stiffer
-drilling), stale state (vold tracks v, verified by per-iteration
-dumps), convergence-norm degeneracy (with qau fixed the "good"
-increments converge in 3-5 iterations, the "bad" ones still
-crawl). The slow mode in a minimal cantilever test is the tip
-transverse dof. Impact: cosmetic on short paths (benchmarks all
-pass), fatal on long accurate paths: the full-ring closure
-diverges (total formulation stalls at t~0.43, UL at t~0.76).
-Next step: compare the ASSEMBLED stiffness with an assembled
-finite difference of the residual (dof by dof on the slow mode)
-inside the solver, outside cora_fint.
+**Remaining issue: the NLGEOM Newton iteration is still not
+fully quadratic.** In every NLGEOM deck the residual decreases
+by a factor ~2 per iteration (or oscillates on a 2-cycle)
+instead of quadratically. ONE real inconsistency between
+residual and assembled stiffness was found and fixed (the
+stale `stiff(1..2)` material data in the residual - see the
+bug-fix note in section 3): that fix removed the wrong
+equilibria, cut total iterations by 10-50%, and the
+previously-divergent full-ring deck now advances further
+(total formulation t~0.25 -> 0.285) but still does not
+converge. The element-level Newton with
+cora_fint/cora_tangent is provably consistent (the tangent is
+an FD of the same residual function) and converges
+quadratically in a standalone driver; the discrepancy is
+therefore still in the element->solver interface. Excluded so
+far: line search (never active), stiffness reuse (ccx
+reassembles each iteration), drilling regularization (pattern
+unchanged with 100x stiffer drilling), stale state (vold
+tracks v, verified by per-iteration dumps), convergence-norm
+degeneracy (with qau fixed the "good" increments converge in
+3-5 iterations, the "bad" ones still crawl), material data
+(the elconloc fix). The slow mode in a minimal cantilever test
+is the tip transverse dof. Next step: compare the ASSEMBLED
+stiffness with an assembled finite difference of the residual
+(dof by dof on the slow mode) inside the solver, outside
+cora_fint.

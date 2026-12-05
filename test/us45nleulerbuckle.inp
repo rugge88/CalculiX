@@ -8,9 +8,9 @@
 **   Benchmark: Euler column, analytic
 **   P_cr = pi^2 E b t^3/12 / L^2 = 1.02808 (E=1e6, nu=0,
 **   L=10, b=1, t=0.05), applied reference load P=1.
-**   Results: buckling factors 1.0495, 4.249, 9.757
-**   (analytic 1x, 4x, 9x P_cr: +2.1% at 20x2 elements,
-**   first order convergence: +0.9% at 40x2).
+**   Results: buckling factors 1.0323, 4.180, 9.602
+**   (analytic 1x, 4x, 9x P_cr: +0.4% on the fundamental
+**   factor at 20x2 elements, first order convergence).
 **   Reference: S8R model of the same structure gives
 **   1.0280 (0.006% error).
 **

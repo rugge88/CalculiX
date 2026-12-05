@@ -7,7 +7,7 @@
 **   Benchmark: classical plate buckling, N_cr = k pi^2 D/a^2
 **   with k=4: P_cr = 4 pi^2 E t^3/12 = 3.28987
 **   (a=b=1, t=0.01, E=1e6, nu=0), applied reference load P=1.
-**   Results: buckling factors 3.3169, 5.307, 9.979
+**   Results: buckling factors 3.3162, 5.306, 9.977
 **   (+0.8% on the fundamental factor at 12x12 elements,
 **   k = 4.03).
 **   Reference: S8R model of the same structure gives 3.250

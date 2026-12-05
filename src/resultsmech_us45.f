@@ -419,8 +419,8 @@
      &       xstiff,ncmat_)     
 !
         if(mattyp.eq.1) then
-          e=stiff(1)
-          un=stiff(2)
+          e=elconloc(1)
+          un=elconloc(2)
 !rho=rhcon(1,1,imat)
           alp(1)=eth(1)       !alcon(1,1,imat)    
           alp(2)=eth(2)       !alcon(1,1,imat)    
@@ -508,8 +508,8 @@
      &           istiff,elconloc,eth,kode,plicon,nplicon,
      &           plkcon,nplkcon,npmat_,plconloc,mi(1),dtime,ii,
      &           xstiff,ncmat_)   
-            e=stiff(1)
-            un=stiff(2)
+            e=elconloc(1)
+            un=elconloc(2)
 !rho  =rhcon(1,1,imat)        
             alp(1)=eth(1)     !alcon(1,1,imat)    
             alp(2)=eth(2)     !alcon(1,1,imat)    
