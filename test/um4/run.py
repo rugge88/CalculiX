@@ -353,6 +353,23 @@ def run_deck_cached(workdir, deck):
     return _cache[key]
 
 
+
+# Warped (covariant-path) plasticity vs analytic: the pressurized-
+# cylinder deck run through the *plastic code path* (layered tangent
+# um4pl_Kw + layered internal force um4pl_fintg_warped, all layers
+# elastic because sigma_y = 1e10). The path must reproduce the same
+# membrane analytic values as the elastic covariant path.
+for label, blk, idx, ref, src, tol in (
+        ("radial u_r", "DISP", 0, 0.01, "pR^2/(Et)", 0.02),
+        ("sigma_theta", "STRESS", 0, 10.0, "pR/t", 0.02),
+        ("eps_theta", "TOSTRAIN", 0, 0.01, "pR/(Et)", 0.02)):
+    case(f"Pressurized cyl (elpl path) N=16x32 mid {label}",
+         "cyl_press_elpl_um4_n16x32.inp",
+         lambda w, b=blk, i=idx: press_mid_field(
+             w, "cyl_press_elpl_um4_n16x32.inp", b, i),
+         ref, f"membrane analytic ({src}), plastic path", tol)
+
+
 # Elastoplastic cantilever strip (flat, displacement control): the
 # tip is pushed far beyond the elastic limit (delta = -1.5, elastic
 # yield at delta ~ 0.667), so a plastic hinge forms at the clamp and
