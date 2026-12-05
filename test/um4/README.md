@@ -1,0 +1,89 @@
+# UM4 (MITC4+) shell element — literature-reproduction test
+
+This directory contains a self-contained benchmark suite for the `UM4`
+user shell element (MITC4+ formulation, Ko/Lee/Bathe 2016; `UM4C` is the
+control variant with displacement-based membrane, i.e. MITC4 membrane
+behavior). Run it with a built CalculiX binary:
+
+```sh
+CCX=/path/to/CalculiX python3 run.py
+```
+
+The script runs the decks in `decks/`, extracts the metrics, prints a
+two-column report (this implementation vs literature/reference) and
+exits non-zero if a check fails.
+
+## Two-column summary
+
+| case | UM4 (this impl.) | reference | source |
+|---|---|---|---|
+| Cook N=2/4/8/16/32, tip uy | 11.437 / 18.101 / 22.006 / 23.410 / 23.812 | 11.729 / 18.266 / 22.075 / 23.430 / 23.818 | [Ko, Lee & Bathe 2016, Table 1](https://web.mit.edu/kjb/www/Principal_Publications/The_MITC4_plus_shell_element_and_its_performance.pdf) (MITC4+ row) |
+| Clamped square plate, t/L=0.01, N=8 | 1.5802e-3 | 1.575e-3 (analytic) | Kirchhoff solution |
+| Straight cantilever strip N=32 | -15.500 | -15.503 | beam theory PL³/3EI |
+| Curved (quarter-circle) strip N=32 | -2.123 | -2.387 | ASDShellQ4 (OpenSees), N=64 converged |
+| Clamped cylinder t=0.01, N=16, max radial u | 0.0134 | 0.010–0.013 | cross-element window (UM4/UM4C/US45/S8) |
+| Clamped cylinder t=0.001, N=16, max radial u | 0.326 (bounded) | 0.33 / 0.91 | see "documented phenomenon" below |
+
+## Documented phenomenon: thin-shell oscillations on the clamped cylinder
+
+At small thickness (R/t >= 1000) the clamped-cylinder benchmark under
+`p = p0 cos(2θ)` develops a short-wavelength oscillation superimposed on
+the smooth solution, and pointwise displacement maxima become an
+unreliable metric. This is **not an implementation defect of UM4**; it is
+documented behavior for this class of problems:
+
+1. **Boundary layers at the clamped edge.** Bathe, Iosilevich & Chapelle
+   (2000) analyze exactly this benchmark and report: *"some numerical
+   instabilities especially pronounced for the displacement-based
+   elements can be observed at the clamped end. These instabilities are
+   due to the presence of boundary layers"* and recommend graded meshes
+   refined over the boundary-layer width `2·sqrt(t)·sqrt(pi)` and error
+   measures in the strain-energy (s-) norm instead of pointwise
+   displacements.
+   Source: [An evaluation of the MITC shell elements](https://web.mit.edu/kjb/www/Principal_Publications/An_Evaluation_of_the_MITC_Shell_Elements.pdf),
+   Computers & Structures 75 (2000) 1–30, Section 3.1.1 and concluding remarks.
+
+2. **The drilling degree of freedom on thin curved shells.** UM4 (like
+   all 6-dof-per-node shells) carries an artificial drilling stiffness,
+   because the rotation about the shell normal has no physical stiffness
+   in the shell formulation. On curved topologies the drill rotation is
+   resisted only by the bending stiffness of adjacent elements, which
+   vanishes as t³ when the shell becomes thin. Erhart & Borrvall (2013)
+   document the resulting spurious modes and the sensitivity to the
+   drilling stabilization parameter.
+   Source: [Drilling rotation constraint for shell elements in implicit
+   and explicit analyses](https://lsdyna.ansys.com/wp-content/uploads/2022/11/drilling-rotation-constraint-for-shell-elements-in-implicit-and-explicit-analyses.pdf),
+   9th European LS-DYNA Conference, 2013.
+
+3. **Independent cross-check.** The same oscillation, with almost
+   identical field shape and amplitude, is produced by ASDShellQ4 — a
+   mature, independent 4-node warped MITC4 shell element with
+   Hughes–Brezzi drilling treatment — on the identical deck. Elements
+   without a drilling dof (e.g. the S8 expansion in CalculiX) or with
+   5-dof formulations (the MITC elements of the references) do not
+   show it.
+   Source: [ASDShellQ4 element documentation](https://opensees.github.io/OpenSeesDocumentation/user/manual/model/elements/ASDShellQ4.html),
+   OpenSees documentation.
+
+The `t=0.001` cylinder case in `run.py` is therefore a *stability smoke
+check* (the maximum radial displacement must remain within a bounded
+window) rather than an accuracy check. The MITC4+ paper itself measures
+convergence on these problems with the s-norm against fine-mesh MITC9
+references and uses meshes graded in the boundary layer, which is the
+recommended way to assess accuracy for thin shells.
+Reference formulation: [The MITC4+ shell element and its performance](https://web.mit.edu/kjb/www/Principal_Publications/The_MITC4_plus_shell_element_and_its_performance.pdf),
+Computers & Structures 169 (2016) 57–68.
+
+## Element usage
+
+```
+*USER ELEMENT, TYPE=UM4, NODES=4, MAXDOF=6, INTEGRATIONPOINTS=12
+*ELEMENT, TYPE=UM4, ELSET=EALL
+...
+*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1
+<thickness>
+```
+
+`UM4` = MITC4+ assumed membrane strain (recommended);
+`UM4C` = displacement-based membrane (MITC4 control variant).
+See `BUILD_MICROMAMBA.md` in the repository root for build instructions.
