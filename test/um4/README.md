@@ -350,16 +350,24 @@ cylinder B2b under load control) all stem from the deformation
 states, where the incremental (flow) theory used by Abaqus/ADINA
 and by CalculiX's own solid elements remains stable. Unlike
 stated in earlier revisions of this document, flow theory IS
-feasible within this fork. Facts checked in the source:
+feasible within this fork - including for the user element.
+Every plumbing point verified in the source:
 
 - CalculiX allocates per-integration-point state for every
   element: `xstate(nstate_,mi(1),ne)`; `nstate_` is driven by the
   `*DEPVAR` card on the material (`src/allocation.f`).
+- `*USER ELEMENT, ..., INTEGRATIONPOINTS=n` feeds the state
+dimension: `src/allocation.f:1134` does
+`mi(1)=max(mi(1),iuel(2,id))` (12 in our decks).
 - The UM4 internal-force/stress path already receives
   `xstateini` (start-of-increment) and `xstate` (current)
-  (`src/resultsmech_um4.f`).
-- Only the stiffness path is missing them: `e_c3d_um4` is not
-  passed `xstate`/`xstateini` by the `e_c3d_u` dispatch.
+  (`src/resultsmech_um4.f:78`) - so the flow-theory stress
+  update fits the EXISTING results path.
+- The ONLY gap is the stiffness path: in `src/mafillsm.f` the
+  user-element branch (`call e_c3d_u`, line ~278) does not pass
+  `nstate_,xstateini,xstate` - which are already in scope there
+  (the native `call e_c3d` seven lines above passes them). The
+  twin call for dynamics is `src/mafilldmss.f:298`.
 
 Two routes, in increasing order of cleanliness:
 
@@ -374,20 +382,22 @@ Two routes, in increasing order of cleanliness:
    logic must be exact (restart files would also need the module
    state serialized).
 
-2. **Plumb `xstate` through the dispatch (recommended).** Add
-   `xstate`, `xstateini`, `nstate_` to the `e_c3d_um4` argument
-   list and the `e_c3d_u` call (a few lines, same fork pattern as
-   the existing user-element dispatch). Then implement the
-   standard CalculiX flow: elastic predictor from the
-   start-of-increment state, radial return per layer with the
-   isotropic hardening slope, write the updated `xstate` in the
-   stress update (as `resultsmech_*` does for native elements),
-   and use the consistent (algorithmic) tangent - which is
-   positive definite for hardening, removing the quasi-Newton
-   workarounds. Layer storage: with `*USER ELEMENT,...
-   INTEGRATIONPOINTS=12` and `*DEPVAR 4` there are 48 slots,
-   enough for 4 gp x 5 layers x 1 scalar + spare. Cost: about a
-   week including unit tests and reference regeneration.
+2. **Plumb `xstate` through the dispatch (recommended).** In
+   `src/mafillsm.f` add `nstate_,xstateini,xstate` to the
+   `e_c3d_u` argument list (mirror of the native `e_c3d` call
+   above it) and the same in `src/mafilldmss.f`; extend
+   `e_c3d_u.f` and `e_c3d_um4.f` signatures accordingly. Then
+   implement the standard CalculiX flow: in the stress update
+   (already receiving `xstateini`/`xstate`) do the elastic
+   predictor from the start-of-increment state, radial return
+   per layer with the isotropic hardening slope, and write the
+   updated `xstate`; the stiffness path reads the same state
+   for the consistent (algorithmic) tangent - positive definite
+   for hardening, removing the quasi-Newton workarounds. Storage
+   per element: 12 IP slots (from `*USER ELEMENT`) x `nstate_`
+   (from `*DEPVAR`, e.g. 4 -> 48 slots, enough for 4 gp x 5
+   layers x scalars). Cost: about a week including unit tests
+   and reference regeneration.
 
 Acceptance tests for the switch: the whole `run.py` suite must
 stay green (converged results are unchanged by construction, only
