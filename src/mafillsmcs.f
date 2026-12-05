@@ -122,6 +122,9 @@
 !     
       ner=neq/2
 !     
+!     averaged normals for the UM4 warped shell path
+      call um4w_prepass(nk,ne,ipkon,lakon,kon,co)
+!
 !     loop over all elements
 !     
 !     initialisation of the error parameter
@@ -162,7 +165,7 @@ c     Bernhardi end
         elseif((lakon(i)(1:5).eq.'U1   ').or.
      &         (lakon(i)(1:5).eq.'US3  ').or.
      &         (lakon(i)(1:5).eq.'US45 ').or.
-     &         (lakon(i)(1:5).eq.'UM4  '))then
+     &         (lakon(i)(1:3).eq.'UM4'))then
 !
 !         no user elements allowed for cyclic symmetry
 !         (rotational dofs are not considered yet in the
