@@ -233,7 +233,9 @@
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
      &  m_3t(6,6), N_u(6,24),Mshell(24,24),gpthick(3,2),dett,dettt,
-     &  Qin(3,3),Qs(2,2),elcon(0:ncmat_,ntmat_,*)
+     &  Qin(3,3),Qs(2,2),Qinavg(3,3),Qsavg(2,2),wmax,zres,
+     &  elcon(0:ncmat_,ntmat_,*)
+      logical mitcmem,warped
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
      &  nelem,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,
@@ -362,6 +364,8 @@
       Dm(:,:) = 0.d0
       Db(:,:) = 0.d0
       Ds(:,:) = 0.d0
+      Qinavg(:,:) = 0.d0
+      Qsavg(:,:) = 0.d0
       !
       kode=nelcon(1,imat)
       !
@@ -392,10 +396,49 @@
         Dm = Dm+Qin*gpthick(jjj,2)*dett
         Db = Db+Qin*((gpthick(jjj,1))**2)*gpthick(jjj,2)*dettt 
         Ds = Ds+Qs*gpthick(jjj,2)*dett 
+        Qinavg = Qinavg+Qin*gpthick(jjj,2)
+        Qsavg = Qsavg+Qs*gpthick(jjj,2)
       enddo 
+      !
+      !     warp check: deviation of the nodal coordinates from the
+      !     element mean plane, relative to the element size
+      !
+      wmax = 0.d0
+      do i = 1,3
+        do k = 1,4
+          if(abs(x(k,i)).gt.wmax) wmax = abs(x(k,i))
+        enddo
+      enddo
+      zres = 0.d0
+      do k = 1,4
+        if(abs(x(k,3)).gt.zres) zres = abs(x(k,3))
+      enddo
+      warped = .false.
+      if(wmax.gt.0.d0) then
+        if(zres.gt.1.d-4*wmax) warped = .true.
+      endif
       !
       ! stiffness and mass matrix
       !
+      if(warped) then
+!
+!       covariant shell formulation with per-node directors
+!       (dof are global translations and rotations)
+!
+        mitcmem = .true.
+        if(lakonl(4:4).eq.'C') mitcmem = .false.
+        Qinavg = 0.5d0*Qinavg
+        Qsavg = 0.5d0*Qsavg
+        call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
+        call um4w_mass(xg,h,rho,Mshell)
+        do i=1,ndof*nope
+          do j=1,ndof*nope
+            s(i,j)  = Kshell(i,j)
+            sm(i,j) = Mshell(i,j)
+          enddo
+        enddo
+        return
+      endif
       call us4_Kb(x,Db,Kb)
       call um4_Ks(x,Ds,Ks)
       call um4_Km(x,Dm,Kmem) 

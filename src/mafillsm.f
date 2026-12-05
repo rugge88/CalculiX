@@ -116,6 +116,9 @@ c     write(*,*) loc(index1)
 !     
       if((ithermal(1).le.1).or.(ithermal(1).eq.3)) then
 !     
+!     averaged normals for the UM4 warped shell path
+      call um4w_prepass(nk,ne,ipkon,lakon,kon,co)
+!
 !     mechanical analysis: loop over all elements
 !     
         do i=nea,neb
