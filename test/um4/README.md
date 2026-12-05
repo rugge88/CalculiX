@@ -89,6 +89,17 @@ Regenerate with `CCX=/path/to/CalculiX python3 make_images.py` (writes to `img/`
 | Cantilever strip in torsion N=32x4 (twist = 0.602 rad vs St. Venant 0.640) | ![Torsion strip](img/torsion_um4_n32x4.png) |
 | Thin-walled tube in torsion N=16x32 (twist = 0.321 rad vs Bredt 0.318) | ![Tube torsion](img/cyl_torsion_um4_n16x32.png) |
 
+## Native regression-suite integration
+
+The same decks (except the deliberately oscillatory thin-cylinder case
+`cyl_clamped_um4_n16_t0001.inp`, which stays a bounded smoke check in
+`run.py` only) are also integrated with the repository's native test
+convention: they live directly in `test/` with machine-generated
+`<name>.frd.ref` / empty `<name>.dat.ref` reference files, so the native
+`test/compare` script (numeric diff via `datcheck.pl`/`frdcheck.pl`,
+relative tolerance 1e-3 of the block maximum) covers the UM4 element
+like any other CalculiX test case.
+
 ## Element usage
 
 ```
