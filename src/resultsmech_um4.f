@@ -59,10 +59,14 @@
      &     nrhcon,alcon,nalcon,alzero,ielmat,ielorien,norien,orab,
      &     ntmat_,t0,t1,ithermal,prestr,iprestr,iperturb,iout,
      &     vold,nmethod,veold,dtime,time,ttime,plicon,nplicon,
-     &     plkcon,nplkcon,xstateini,xstate,npmat_,matname,mi,ielas,
+     &     plkcon,nplkcon,xstateini,npmat_,matname,mi,ielas,
      &     icmd,ncmat_,nstate_,stiini,vini,enerini,nener,ikin,
      &     thicke,emeini,i,ielprop,prop,t0g,t1g,
      &     calcul_fn,calcul_qa,calcul_cauchy
+!
+!     xstate is inout: the UM5 flow-theory stress update writes the
+!     updated per-point state (start-of-increment state is xstateini)
+      intent(inout) xstate
 !
       real*8 co(3,*),v(0:mi(2),*),stiini(6,mi(1),*),
      &     stx(6,mi(1),*),stre(6),prop(*),
@@ -80,6 +84,9 @@
      &     thicke(mi(3),*),emeini(6,mi(1),*),
      &     t0g(2,*),t1g(2,*),beta(6),pgauss(3),tt
 !
+      real*8 stini(4,20),stnew(4,20),sto(4),stdummy(4)
+      integer ll,jj,kt
+      integer kmap(4),lmap(3)
       real*8 xg(4,3),x(4,3),vl(0:mi(2),4),tm(3,3),
      &     tmg(24,24),ushell(24),ueg(24),h,dett,dettt,
      &     g_p(4,3),gpthick(3,2),aa,ti,ri,si,
@@ -123,6 +130,15 @@
 !
       nope=4
       indexe=ipkon(i)
+c     UM5 output mapping: g_p order -> internal warped gp order and
+c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
+      kmap(1)=1
+      kmap(2)=3
+      kmap(3)=4
+      kmap(4)=2
+      lmap(1)=5
+      lmap(2)=3
+      lmap(3)=1
 !
 !     properties of the shell section
 !
@@ -367,8 +383,17 @@
               epsloc(1)=Emb(1)
               epsloc(2)=Emb(2)
               epsloc(3)=Emb(3)
-              call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
+              if(lakon(i)(2:3).eq.'M5') then
+                kt=(k-1)*5+lmap(ii)
+                do jj=1,4
+                  sto(jj)=xstate(jj,kt,i)
+                enddo
+                call um4pl_flow_eps(epsloc,sto,E,un,plicon,nplicon,
+     &               npmat_,ntmat_,imat,Smf,Qm,stdummy)
+              else
+                call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
      &             ntmat_,imat,Smf,Qm)
+              endif
             else
               Smf=matmul(Qin,Emb)
             endif
@@ -492,8 +517,17 @@
             endif
 !
             if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
-              call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
+              if(lakon(i)(2:3).eq.'M5') then
+                kt=(kmap(k)-1)*5+lmap(ii)
+                do jj=1,4
+                  sto(jj)=xstate(jj,kt,i)
+                enddo
+                call um4pl_flow_eps(epsloc,sto,E,un,plicon,nplicon,
+     &               npmat_,ntmat_,imat,Smf,Qm,stdummy)
+              else
+                call um4pl_eps(epsloc,E,un,plicon,nplicon,npmat_,
      &             ntmat_,imat,Smf,Qm)
+              endif
             else
               Smf=matmul(Qin,epsloc)
             endif
@@ -582,6 +616,66 @@
 !
       if(calcul_fn.eq.1) then
 !
+!       UM5: incremental (flow-theory) internal forces; the state is
+!       read from xstateini and the updated one written to xstate
+!
+        if((lakon(i)(2:3).eq.'M5').and.
+     &       (um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1)) then
+          if(nstate_.lt.4.or.mi(1).lt.20) then
+            write(*,*) '*ERROR in resultsmech_um4: UM5 needs state:'
+            write(*,*) '       *DEPVAR 4 and INTEGRATIONPOINTS=20'
+            call exit(201)
+          endif
+          do j=1,4
+            do ll=1,20
+              stini(j,ll)=xstateini(j,ll,i)
+            enddo
+          enddo
+          if(warped) then
+            E=elcon(1,1,imat)
+            un=elcon(2,1,imat)
+            call um4w_dirs(xg,konl,Vnpl)
+            call um4plflow_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,
+     &           mitcmem,plicon,nplicon,npmat_,ntmat_,imat,stini,
+     &           fintg,stnew)
+          else
+            do k=1,4
+              do j=1,3
+                ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
+     &               +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
+                ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
+     &               +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+              enddo
+            enddo
+            call um4_center(x,gampl)
+            call um4_tri_et(x,gampl,ETpl)
+            E=elcon(1,1,imat)
+            un=elcon(2,1,imat)
+            call um4plflow_Kf(x,ETpl,h,ushpl,E,un,plicon,nplicon,
+     &           npmat_,ntmat_,imat,stini,Kshell)
+            call um4_Ks(x,Ds,Ks)
+            Kshell=Kshell+Ks
+            call um4plflow_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
+     &           nplicon,npmat_,ntmat_,imat,stini,fintg,stnew)
+            fintg=fintg+matmul(Ks,ushpl)
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kshell(k,k)))
+     &             kdmax=dabs(Kshell(k,k))
+            enddo
+            fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
+            fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
+            fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
+            fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
+            fintg=matmul(transpose(tmg),fintg)
+          endif
+          do j=1,4
+            do ll=1,20
+              xstate(j,ll,i)=stnew(j,ll)
+            enddo
+          enddo
+        else
+!
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
           if(warped) then
             E=elcon(1,1,imat)
@@ -642,6 +736,7 @@
           Kshell(24,24)=kdmax/10000.d0
           Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
           fintg=matmul(Kshell,ueg)
+        endif
         endif
 !
         do k=1,nope

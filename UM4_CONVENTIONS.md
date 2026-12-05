@@ -151,3 +151,47 @@ are independent of the (robust) tangent choice.
 `UM4` = MITC4+ assumed membrane strain; `UM4C` = displacement
 membrane control variant (`mitcmem = .false.`, `lakonl(4:4)='C'`).
 Thickness is `prop(ielprop+1)`.
+
+## 11. UM5 state layout (incremental flow theory)
+
+UM5 shares every convention of sections 1-10 (dof ordering,
+reduced Voigt with engineering shear, gp/layer quadrature,
+output mapping) and differs ONLY in the constitutive update and
+in carrying a per-point history state:
+
+- **Storage**: the native ccx arrays `xstate/xstateini`
+  (`xstate(nstate_, mi(1), ne)`), sized by the deck:
+  `*USER ELEMENT, TYPE=UM5, ..., INTEGRATIONPOINTS=20` ( ->
+  `mi(1) = 20`, `src/allocation.f`) and `*DEPVAR 4` on the
+  material ( -> `nstate_ = 4`). The layout inside is
+  `xstate(comp, kk, ne)` with comp = 1..4 =
+  `(epl1, epl2, gam12pl, epleff)` and tuple
+  `kk = (gp-1)*5 + layer`.
+- **gp order** (internal, both flat and warped paths):
+  `kgp = (ii-1)*2 + jj` over `do ii=1,2 / do jj=1,2` at
+  coordinates `(gp(ii), gp(jj))`. The frd output order differs
+  for warped elements: out gp k -> internal `kmap=(1,3,4,2)`;
+  thickness output levels t = +1, 0, -1 -> Simpson layers
+  `lmap=(5,3,1)`. Flat output uses identity gp mapping with the
+  same `lmap`.
+- **Read/write discipline**: `e_c3d_um4` (stiffness) reads
+  `xstateini` ONLY; `resultsmech_um4` with `calcul_fn=1` reads
+  `xstateini` and writes the converged `xstate`; the stress
+  output loop reads `xstate` and must pass a DUMMY state to the
+  constitutive update (never write there). The increment commit
+  `xstate -> xstateini` is done by ccx itself
+  (`nonlingeo.c`); the element never commits or rolls back.
+- **Constitutive update** (`um4pl_flow_eps`): backward-Euler
+  closest-point projection, Newton on `(sig(1:3), lam)` with the
+  analytic Hessian of q and line search; consistent tangent
+  `Ct = R - (R m)(m R)/(m R m + H')` with
+  `R = (Ce^{-1} + lam*dm/dsig)^{-1}`. Do NOT use the frozen-
+  direction textbook tangent for large lam (it is not the
+  derivative of the BE map); do NOT bisect at fixed trial
+  direction (no root for hoop-like states).
+- **Branch gating**: the total-strain elastoplastic stiffness
+  branch in `e_c3d_um4` must stay gated on
+  `lakonl(2:3).eq.'M4'`: without the gate, UM5 elements get
+  the UM4 stiffness while `resultsmech_um4` computes flow-
+  theory internal forces (K/F mismatch -> Newton two-cycle at
+  first yield).

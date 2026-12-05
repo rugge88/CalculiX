@@ -284,10 +284,9 @@ c     mortar end
      &           dtime,matname,mi(1),ncmat_,mass(1),stiffness,buckling,
      &           rhsi,intscheme,ttime,time,istep,iinc,coriolis,xloadold,
      &           reltime,ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
-     &           ne0,ipkon,thicke,
-     &           integerglob,doubleglob,tieset,istartset,
-     &           iendset,ialset,ntie,nasym,
-     &           ielprop,prop,nope)
+     &           ne0,ipkon,thicke,integerglob,doubleglob,tieset,
+     &           istartset,iendset,ialset,ntie,nasym,
+     &           nstate_,xstateini,xstate,ielprop,prop,nope)
           endif
 !
 !         treatment of substructure (superelement)
