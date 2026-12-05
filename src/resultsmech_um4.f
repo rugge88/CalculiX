@@ -584,11 +584,12 @@
 !
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
           if(warped) then
+            E=elcon(1,1,imat)
+            un=elcon(2,1,imat)
             call um4w_dirs(xg,konl,Vnpl)
-            call um4pl_Kw(xg,Vnpl,h,ueg,E,un,Qs,mitcmem,
-     &           plicon,nplicon,npmat_,ntmat_,imat,Kshell)
+            call um4pl_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,mitcmem,
+     &           plicon,nplicon,npmat_,ntmat_,imat,fintg)
           endif
-          if(warped) fintg=matmul(Kshell,ueg)
           if(.not.warped) then
             do k=1,4
               do j=1,3

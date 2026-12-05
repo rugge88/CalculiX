@@ -1,0 +1,141 @@
+# UM4/UM4C implementation conventions
+
+Working notes for anyone touching the UM4 (MITC4+) shell element code
+(`src/um4_sub.f`, `src/um4w_sub.f`, `src/um4pl_sub.f`, `src/e_c3d_um4.f`,
+`src/resultsmech_um4.f`). Every item below is a convention that was
+misread at least once during development and caused a real bug; check
+this list before changing dof orders, material arrays or B matrices.
+
+## 1. Fixed-form Fortran constraints
+
+- Source is fixed-form: code must stay left of **column 72**. Silent
+  truncation beyond col. 72 produces valid-looking but wrong code.
+- Fortran is **case-insensitive**: `Tm/tm`, `k/K`, `m/M`, `e/E`
+  collide. Never introduce a local whose name differs only in case
+  from another local in the same routine.
+- Assumed-size dummy arrays only allow `*` in the **last** dimension,
+  e.g. `plicon(0:2*npmat_,ntmat_,*)` is legal, `plicon(*,ntmat_,*)`
+  is not.
+
+## 2. CalculiX material data layout
+
+- `elcon(0:ncmat_,ntmat_,*)`: `elcon(1,1,imat)` = E,
+  `elcon(2,1,imat)` = nu, first temperature level.
+- `*PLASTIC` changes `nelcon(1,imat)` from 2 to **-51** and switches
+  ccx to the nonlinear driver (`iperturb(1)=3`).
+- The hardening curve in `plicon` stores **sigma FIRST**:
+  `plicon(2*j-1,1,imat)` = sigma_y, `plicon(2*j,1,imat)` = eps_pl;
+  `nplicon(1,imat)` = number of points. (Reading it as (eps_pl,
+  sigma) silently produces a wrong yield surface.)
+- `npmat_ <= 0` means NO `*PLASTIC` anywhere in the model:
+  `plicon`/`nplicon` are **dummy arrays** and must not be touched
+  (see the `npmat_` guard in `um4pl_active`).
+- `nplicon` must be declared `(0:ntmat_,*)`.
+
+## 3. The `xstiff` data flow (why `elconloc` matters)
+
+`e_c3d_um4` does NOT use the `stiff` computed by its own
+`materialdata_me` calls: it reads the modulus back from
+`e = xstiff(1,jjj,1)`, which is written by `resultsmech_um4` through
+`linel` (`xstiff(m1,ii,i)=stiff(m1)`, slots ii=1..3). Consequence:
+in `resultsmech_um4`, every path that skips
+`us3_materialdata_me` MUST still fill `elconloc(1)=E`,
+`elconloc(2)=nu` before `call linel(...)`, otherwise `linel`
+produces a garbage stiffness, `xstiff` gets corrupted and the next
+Newton iteration assembles a **singular** matrix (spooles dies with
+rc=255 right after "Factoring the system of equations").
+
+## 4. Degree-of-freedom layouts (the most dangerous area)
+
+There are THREE different 24-dof layouts in play:
+
+1. **Global interleaved** (per node `[u(3), rot(3)]`, global
+   components): `ueg`, `vold`, `v`, the solver vector, and the whole
+   warped/covariant path. `ueg(j+(k-1)*6) = v(j,k)`.
+2. **Local interleaved** (per node `[u(3), rot(3)]`, element frame):
+   the flat B matrices `um4_Bm`, `us4_Bbi`, `um4_Bs_ANS` and the
+   stiffnesses built from them (`um4_Km`, `us4_Kb`, `um4_Ks`,
+   `um4pl_Kf`, `um4pl_fintg_flat`). A local vector must be filled as
+
+   ```
+   ush(6*(k-1)+j)     = tm(j,1..3) . v(1..3,k)   ! local translation
+   ush(6*(k-1)+3+j)   = tm(j,1..3) . v(4..6,k)   ! local rotation
+   ```
+
+   NOT as `[u(12), rot(12)]` blocks. (A blocked fill passes the
+   compiler, keeps displacements exact - the e_c3d stiffness chain is
+   interleaved - and silently corrupts all flat stress recovery.)
+3. **Local shell `[u(12), rot(12)]`**: nothing uses it any more; it
+   is listed here only because it was the historical bug.
+
+The flat path converts between (1) and (2) with the 24x24 rotation
+`tmg` (`us4_csys`): `K_global = tmg^T K_local tmg` and
+`f_global = tmg^T f_local`. The warped path works directly in (1).
+
+## 5. Strain conventions
+
+- Local membrane/bending strains are **engineering** components
+  `(e_xx, e_yy, 2*e_xy)`; the covariant-to-cartesian conversion
+  matrices (`Tm` in `um4pl_sub.f`/`um4_sub.f`) carry the factors of 2
+  in the shear row/column. Do not halve or double them again.
+- Warped path: covariant strains of the midsurface plus
+  `t*Eb1 + t^2*Eb2` curvature terms (layer coordinate
+  `t in [-1,1]`, thickness `h`), converted to the local orthonormal
+  frame at each Gauss point.
+
+## 6. Gauss points and thickness layers
+
+- Flat recovery (`resultsmech_um4`): 12 integration points =
+  4 in-plane (2x2, +/- 1/sqrt(3)) x 3 through-thickness
+  (`gpthick`, t = +h/2, 0, -h/2 in `ii = 1,2,3`); in-plane GP index
+  `k`, global index `k + (ii-1)*4`.
+- Elastoplastic layers: **5-point Simpson** (t = -1, -0.5, 0, +0.5,
+  +1, weights 1/6, 4/6, 2/6, 4/6, 1/6).
+- The nodal `.frd` extrapolation (`extrapolate_us45`) uses the
+  **mid-thickness** GPs 5..8 of the 12-point scheme with a bilinear
+  extrapolation (coefficient matrix with a = (1+sqrt(3)/2)/2,
+  b = (1+2*sqrt(3))/... see source), clamped to the GP range.
+
+## 7. Stored stress/strain component order
+
+`stx(1..6)` / `eme(1..6)` / `eei(1..6)` per integration point hold
+local shell components
+`(s_xx, s_yy, 0, s_xy, tau_1, tau_2)` and
+`(e_xx, e_yy, 0, g_xy, g_1, g_2)` (membrane then transverse shear);
+the `.frd` writer maps them onto the (SXX, SYY, SZZ, SXY, SYZ, SZX)
+nodal records. The zero is the through-thickness normal component.
+
+## 8. Drilling (normal rotation) regularization
+
+- Flat path: penalty `kdmax*1e-4` added at the four drilling dofs
+  `6, 12, 18, 24` of the **local interleaved** vector, where
+  `kdmax = max |diag(K)|` of the assembled shell stiffness.
+- Warped path: projector along the nodal directors,
+  `K += kdmax*1e-2 * Vn(i,:) Vn(i,:)^T` on the rotation block of
+  each node.
+- Both are pure numerical regularization; they carry no physics and
+  must be included in BOTH the tangent and the internal-force
+  routine of a given path, otherwise Newton does not converge.
+
+## 9. Internal forces in nonlinear paths
+
+For a nonlinear material the nodal force vector MUST be the true
+stress integral `f = sum_gp sum_layers w B^T sigma` (see
+`um4pl_fintg_flat`, `um4pl_fintg_warped`). It is NOT `K_t * u`:
+tangent times displacement is a different (wrong) functional as soon
+as any layer yields. The elastic paths may use `K*u` only because
+there tangent and secant coincide. The plasticity formulation is
+total-strain (Hencky) J2: exact for monotonic proportional loading,
+no unloading/cyclic response (user elements carry no `xstate`).
+
+## 10. Element definition in the input deck
+
+```
+*USER ELEMENT, TYPE=UM4, NODES=4, MAXDOF=6, INTEGRATIONPOINTS=12
+*USER SECTION, ELSET=..., MATERIAL=..., CONSTANTS=1
+<thickness>
+```
+
+`UM4` = MITC4+ assumed membrane strain; `UM4C` = displacement
+membrane control variant (`mitcmem = .false.`, `lakonl(4:4)='C'`).
+Thickness is `prop(ielprop+1)`.

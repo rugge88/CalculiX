@@ -124,7 +124,7 @@
      &     -0.5d0,1.8660254037844386d0,
      &     -0.5d0,0.1339745962155613d0/
 !
-      if(nfield.eq.6.and.ndim.eq.6) then
+      if(nfield.le.ndim) then
         indexe=ipkon(i)
         do j=1,4
           node=kon(indexe+j)

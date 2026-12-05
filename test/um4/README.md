@@ -208,3 +208,25 @@ section moment. The elastic limit is reproduced exactly: with
 `*PLASTIC, 1e10` the reactions are bit-identical to the linear
 elastic driver, and the layered elastic stiffness equals the
 analytic one to < 1e-12 (unit test).
+
+### Warped elements
+
+For warped (covariant-path) elements the internal force vector is
+the layered `um4pl_fintg_warped` integral (consistent with the
+layered tangent `um4pl_Kw`, verified by a finite-difference unit
+test). Validated against the pressurized-cylinder analytic solution
+run through the plastic path (`cyl_press_elpl_um4_n16x32.inp`:
+u_r, sigma_theta, eps_theta within 0.5%). Note that the layered
+formulation couples membrane and bending through the thickness,
+so on strongly membrane-coupled problems (e.g. a shallow arch
+driven into the membrane-plastic regime with perfect plasticity)
+it differs from the thin-shell-decoupled elastic covariant path
+and may hit physical limit/snap-back points; use hardening there.
+
+Native-suite decks: `strip_plast_um4_n32x4` (flat, plastic hinge)
+and `arc_elpl_um4_n32x4` (warped, plastic path, elastic regime)
+with generated `.frd.ref`/`.dat.ref`.
+
+Implementation conventions (dof layouts, `plicon` curve order,
+`xstiff` flow, GP numbering, drilling regularization) are
+documented in `UM4_CONVENTIONS.md` at the repository root.
