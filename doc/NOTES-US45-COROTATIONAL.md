@@ -646,3 +646,72 @@ element independent.
    benchmark (roll-up) in the linear range.
 4. The full benchmark set of section 3, comparing against S8R
    (or the literature value) before regenerating references.
+
+## 6. WIP: updated-Lagrangian rotation update via the element state
+
+**Status: work in progress, not yet enabled in any committed
+reference deck. Implemented, validated in isolation, and blocked
+by a separate pre-existing solver-interface issue (see below).**
+
+Opt-in through the deck: `*DEPVAR, 4` (or more) on the US45
+material. The nodal rotation is then stored as a unit QUATERNION
+in the element state `xstate(1:4, node, elem)` and composed with
+the per-iteration rotation increment
+`dv = v(4:6,node) - vold(4:6,node)`:
+
+    R_node(iter) = exp(dv^) . R_stored
+
+- Why `xstate`: it is the only per-element persistent channel with
+  the correct lifecycle: committed at increment start
+  (`xstateini <- xstate`, nonlingeo.c), restored together with
+  `vold <- vini` on cutbacks, replicated across threads, written
+  by restart. The invariant "xstate matches vold" holds through
+  the iteration sequence because `vold <- v` after each iteration
+  (nonlingeo.c) and resultsmech composes `dv` exactly once per
+  evaluation; output passes have `v = vold` (dv = 0, identity).
+- Why it removes the 2*pi limitation (pitfall 18): the global
+  dof is no longer the parametrization of the TOTAL rotation; the
+  assembled tangent is the derivative with respect to the
+  INCREMENT, regular everywhere (the stored quaternion carries
+  the total). In cora2d the substitution is minimal:
+  `om = axial(exp(dv^) r0 qm^T)` instead of
+  `om = axial(exp(th^) qm^T)`; the projector blocks keep exactly
+  the same form with the parameter `dv` because both are
+  `axial(exp(param^) A)` with constant A
+  (`d om/d param = J_l(om)^-1 J_l(param)`, frame block unchanged).
+- Validation so far: element-level Newton (cora_fint +
+  cora_tangent, standalone driver) converges quadratically to
+  machine precision; the full roll-up deck in UL mode reproduces
+  the committed total-formulation reference to 7 digits
+  (tip -5.812257/-7.293637 vs -5.812258/-7.293638); ALL committed
+  decks are bit-identical (UL is opt-in; without *DEPVAR the code
+  path is untouched).
+- The full-ring deck `test/us45nlringclose2pi.inp`
+  (kappa*L = 2*pi, end moment, qau norm fix) is included as a
+  driver for the remaining issue; it is NOT committed with a
+  reference result because it does not converge yet (see next
+  paragraph).
+
+**Pre-existing issue: the NLGEOM Newton iteration is only
+~1/2-consistent.** In every NLGEOM deck (committed ones included,
+since the first NLGEOM commit) the residual decreases by a factor
+~2 per iteration (or oscillates on a 2-cycle) instead of
+quadratically: 4-20+ iterations per increment where 2-3 should
+suffice. The final answers are correct (linear loads: exact;
+mesh studies: clean O(h)). Element level, Newton with
+cora_fint/cora_tangent is provably consistent (the tangent is an
+FD of the same residual function) and converges quadratically in
+a standalone driver. The discrepancy is therefore in the
+element->solver interface. Excluded so far: line search (never
+active), stiffness reuse (ccx reassembles each iteration),
+drilling regularization (pattern unchanged with 100x stiffer
+drilling), stale state (vold tracks v, verified by per-iteration
+dumps), convergence-norm degeneracy (with qau fixed the "good"
+increments converge in 3-5 iterations, the "bad" ones still
+crawl). The slow mode in a minimal cantilever test is the tip
+transverse dof. Impact: cosmetic on short paths (benchmarks all
+pass), fatal on long accurate paths: the full-ring closure
+diverges (total formulation stalls at t~0.43, UL at t~0.76).
+Next step: compare the ASSEMBLED stiffness with an assembled
+finite difference of the residual (dof by dof on the slow mode)
+inside the solver, outside cora_fint.

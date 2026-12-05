@@ -292,15 +292,126 @@
       REAL*8 rt(3,3),r(3,3)
 !
       call cora_expn(th,rt)
+      call cora_omr(rt,qm,om)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_omr: exact relative rotation vector of a nodal rotation
+!     MATRIX r with respect to the frame rotation,
+!
+!        om = axial( r qm^T ),   qm = tm^T tm0
+!
+!     Updated-Lagrangian form: with r = exp(dv^) r0 (dv the nodal
+!     rotation increment of the current iteration, r0 the stored
+!     nodal rotation) the parameter Jacobians keep exactly the
+!     total-rotation form with the substitution th -> dv, because
+!     om = axial(exp(dv^) (r0 qm^T)) has the same structure as
+!     axial(exp(th^) qm^T) with the constant matrix A = r0 qm^T.
+!
+      SUBROUTINE cora_omr(r,qm,om)
+!
+      IMPLICIT NONE
+!
+      INTEGER i,j,k
+      REAL*8 r(3,3),qm(3,3),om(3)
+      REAL*8 w(3,3)
+!
       do i=1,3
          do j=1,3
-            r(i,j)=0.d0
+            w(i,j)=0.d0
             do k=1,3
-               r(i,j)=r(i,j)+rt(i,k)*qm(j,k)
+               w(i,j)=w(i,j)+r(i,k)*qm(j,k)
             enddo
          enddo
       enddo
-      call cora_axial(r,om)
+      call cora_axial(w,om)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_mul3: 3x3 matrix product c = a b
+!
+      SUBROUTINE cora_mul3(a,b,c)
+!
+      IMPLICIT NONE
+!
+      INTEGER i,j,k
+      REAL*8 a(3,3),b(3,3),c(3,3)
+!
+      do i=1,3
+         do j=1,3
+            c(i,j)=0.d0
+            do k=1,3
+               c(i,j)=c(i,j)+a(i,k)*b(k,j)
+            enddo
+         enddo
+      enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_rupd: compose the rotation increment dv onto the stored
+!     nodal rotation quaternion qn (qn <- exp(dv/2) x qn),
+!     renormalized (the quaternion storage keeps the accumulated
+!     rotation free of roundoff drift over many increments)
+!
+      SUBROUTINE cora_rupd(dv,qn)
+!
+      IMPLICIT NONE
+!
+      INTEGER i
+      REAL*8 dv(3),qn(4)
+      REAL*8 ph,sp,qd(4),q0
+!
+      ph=dsqrt(dv(1)*dv(1)+dv(2)*dv(2)+dv(3)*dv(3))
+      if(ph.lt.1.d-12) then
+         qd(1)=1.d0-ph*ph/8.d0
+         sp=0.5d0
+      else
+         qd(1)=dcos(0.5d0*ph)
+         sp=dsin(0.5d0*ph)/ph
+      endif
+      do i=1,3
+         qd(i+1)=sp*dv(i)
+      enddo
+      q0=qd(1)*qn(1)-qd(2)*qn(2)-qd(3)*qn(3)-qd(4)*qn(4)
+      dv(1)=qd(1)*qn(2)+qd(2)*qn(1)+qd(3)*qn(4)-qd(4)*qn(3)
+      dv(2)=qd(1)*qn(3)-qd(2)*qn(4)+qd(3)*qn(1)+qd(4)*qn(2)
+      dv(3)=qd(1)*qn(4)+qd(2)*qn(3)-qd(3)*qn(2)+qd(4)*qn(1)
+      qn(1)=q0
+      qn(2)=dv(1)
+      qn(3)=dv(2)
+      qn(4)=dv(3)
+      ph=dsqrt(qn(1)*qn(1)+qn(2)*qn(2)+qn(3)*qn(3)+qn(4)*qn(4))
+      do i=1,4
+         qn(i)=qn(i)/ph
+      enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_q2r: rotation matrix from a normalized quaternion
+!
+      SUBROUTINE cora_q2r(qn,r)
+!
+      IMPLICIT NONE
+!
+      REAL*8 qn(4),r(3,3)
+!
+      r(1,1)=qn(1)*qn(1)+qn(2)*qn(2)-qn(3)*qn(3)-qn(4)*qn(4)
+      r(1,2)=2.d0*(qn(2)*qn(3)-qn(1)*qn(4))
+      r(1,3)=2.d0*(qn(2)*qn(4)+qn(1)*qn(3))
+      r(2,1)=2.d0*(qn(2)*qn(3)+qn(1)*qn(4))
+      r(2,2)=qn(1)*qn(1)-qn(2)*qn(2)+qn(3)*qn(3)-qn(4)*qn(4)
+      r(2,3)=2.d0*(qn(3)*qn(4)-qn(1)*qn(2))
+      r(3,1)=2.d0*(qn(2)*qn(4)-qn(1)*qn(3))
+      r(3,2)=2.d0*(qn(3)*qn(4)+qn(1)*qn(2))
+      r(3,3)=qn(1)*qn(1)-qn(2)*qn(2)-qn(3)*qn(3)+qn(4)*qn(4)
 !
       RETURN
       END
@@ -378,14 +489,15 @@
 !     cora_setup: frame, transformation, reference geometry and
 !     corotational local displacements
 !
-      SUBROUTINE cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
+      SUBROUTINE cora_setup(xd,x0,vl,nn,r0,iul,tm,tmg,xloc,uloc,yloc)
 !
       IMPLICIT NONE
 !
-      INTEGER nn,i,k
-      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      INTEGER nn,i,k,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),uloc(6*nn),yloc(4,3)
       REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),th(3),om(3),qm(3,3)
+      REAL*8 rt(3,3),rw(3,3)
 !
 !     reference and current element frame
 !
@@ -424,9 +536,18 @@
          enddo
 !
 !     exact relative rotation of the node with respect to the
-!     frame: om = axial(exp(th^) qm^T) (first order: th-psi)
+!     frame: om = axial(exp(th^) qm^T) (first order: th-psi).
+!     Updated-Lagrangian mode (iul=1): th is the rotation
+!     INCREMENT of the current iteration and r0(:,:,i) the stored
+!     nodal rotation, om = axial(exp(th^) r0_i qm^T)
 !
-         call cora_om(th,qm,om)
+         if(iul.eq.1) then
+            call cora_expn(th,rt)
+            call cora_mul3(rt,r0(1,1,i),rw)
+            call cora_omr(rw,qm,om)
+         else
+            call cora_om(th,qm,om)
+         endif
 !
 !     reference geometry in the reference frame (constant)
 !
@@ -464,19 +585,19 @@
 !     extraction by construction (element independent corotational
 !     approach, cf. Rankin/Brogan and Garcea et al.)
 !
-      SUBROUTINE cora_projuloc_fd(xd,x0,vl,nn,uloc,proj)
+      SUBROUTINE cora_projuloc_fd(xd,x0,vl,nn,r0,iul,uloc,proj)
 !
       IMPLICIT NONE
 !
-      INTEGER nn,i,j,k,idof,node
-      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      INTEGER nn,i,j,k,idof,node,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),ulp(6*nn),ulm(6*nn)
       REAL*8 yloc(4,3),yloctest(4,3)
       REAL*8 xdp(4,3),xdm(4,3),vlp(6,4),vlm(6,4)
       REAL*8 ht,hr,h,dd
 !
-      call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
+      call cora_setup(xd,x0,vl,nn,r0,iul,tm,tmg,xloc,uloc,yloc)
 !
 !     perturbation sizes: element size for translations, small
 !     angle for rotations
@@ -520,8 +641,10 @@
             vlm(k,node)=vlm(k,node)-h
          endif
 !
-         call cora_setup(xdp,x0,vlp,nn,tm,tmg,xloc,ulp,yloctest)
-         call cora_setup(xdm,x0,vlm,nn,tm,tmg,xloc,ulm,yloctest)
+         call cora_setup(xdp,x0,vlp,nn,r0,iul,tm,tmg,xloc,ulp,
+     &        yloctest)
+         call cora_setup(xdm,x0,vlm,nn,r0,iul,tm,tmg,xloc,ulm,
+     &        yloctest)
 !
          do i=1,6*nn
             proj(i,idof)=(ulp(i)-ulm(i))/(2.d0*h)
@@ -543,14 +666,15 @@
 !     cora_setup by construction (same kinematic map), at a cost
 !     of a few frame evaluations instead of 6*nn*2.
 !
-      SUBROUTINE cora_projan(xd,x0,vl,nn,uloc,proj)
+      SUBROUTINE cora_projan(xd,x0,vl,nn,r0,iul,uloc,proj)
 !
       IMPLICIT NONE
 !
-      INTEGER nn,i,j,k,m,c,p,i1,i2,c2
-      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      INTEGER nn,i,j,k,m,c,p,i1,i2,c2,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn)
       REAL*8 tm(3,3),tm0(3,3),th(3),dg(3),ddv(3),cd(3),c0(3),qm(3,3)
+      REAL*8 rt(3,3),rw(3,3)
       REAL*8 xloc(4,3),nv(3),d1(3),w1(3)
       REAL*8 a(3),b(3),sk(3,3),jv(3,3),jn(3,3),jd(3,3),jw(3,3)
       REAL*8 je1(3,3),je2(3,3),gv(3),cc(3)
@@ -586,7 +710,13 @@
             ddv(k)=xd(i,k)-cd(k)
             th(k)=vl(3+k,i)
          enddo
-         call cora_om(th,qm,omi(1,i))
+         if(iul.eq.1) then
+            call cora_expn(th,rt)
+            call cora_mul3(rt,r0(1,1,i),rw)
+            call cora_omr(rw,qm,omi(1,i))
+         else
+            call cora_om(th,qm,omi(1,i))
+         endif
          do k=1,3
             xloc(i,k)=tm0(k,1)*dg(1)+tm0(k,2)*dg(2)
      &           +tm0(k,3)*dg(3)
@@ -1010,18 +1140,18 @@
 !     (conservative formulation, self equilibrated for rigid body
 !     motions)
 !
-      SUBROUTINE cora_fint(xd,x0,vl,nn,kloc,dm,fint)
+      SUBROUTINE cora_fint(xd,x0,vl,nn,r0,iul,kloc,dm,fint)
 !
       IMPLICIT NONE
 !
-      INTEGER nn
-      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      INTEGER nn,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
       REAL*8 kloc(6*nn,6*nn),fint(6*nn),dm(3,3)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn),floc(6*nn),fgeo(6*nn)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),yloc(4,3)
 !
-      call cora_projan(xd,x0,vl,nn,uloc,proj)
-      call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
+      call cora_projan(xd,x0,vl,nn,r0,iul,uloc,proj)
+      call cora_setup(xd,x0,vl,nn,r0,iul,tm,tmg,xloc,uloc,yloc)
       floc=matmul(kloc,uloc)
       call cora_fgeo(yloc,uloc,nn,dm,fgeo)
       fint=matmul(transpose(proj),floc+fgeo)
@@ -1038,12 +1168,12 @@
 !     consistent linearization of the residual used by the Newton
 !     iteration (quadratic convergence), also for large rotations.
 !
-      SUBROUTINE cora_tangent(xd,x0,vl,nn,kloc,dm,stiff,lds)
+      SUBROUTINE cora_tangent(xd,x0,vl,nn,r0,iul,kloc,dm,stiff,lds)
 !
       IMPLICIT NONE
 !
-      INTEGER nn,lds,i,j,k,idof,node
-      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      INTEGER nn,lds,i,j,k,idof,node,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
       REAL*8 kloc(6*nn,6*nn),stiff(lds,6*nn),dm(3,3)
       REAL*8 xdp(4,3),xdm(4,3),vlp(6,4),vlm(6,4)
       REAL*8 fp(6*nn),fm(6*nn),ht,hr,h,dd
@@ -1087,8 +1217,8 @@
             vlm(k,node)=vlm(k,node)-h
          endif
 !
-         call cora_fint(xdp,x0,vlp,nn,kloc,dm,fp)
-         call cora_fint(xdm,x0,vlm,nn,kloc,dm,fm)
+         call cora_fint(xdp,x0,vlp,nn,r0,iul,kloc,dm,fp)
+         call cora_fint(xdm,x0,vlm,nn,r0,iul,kloc,dm,fm)
 !
          do i=1,6*nn
             stiff(i,idof)=(fp(i)-fm(i))/(2.d0*h)

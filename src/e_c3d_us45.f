@@ -27,7 +27,7 @@
      &  ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &  ne0,ipkon,thicke,
      &  integerglob,doubleglob,tieset,istartset,iendset,ialset,ntie,
-     &  nasym,ielprop,prop)
+     &  nasym,ielprop,prop,nstate_,xstateini,xstate)
 !
 !     INPUT:
 !
@@ -210,6 +210,7 @@
 !
       integer konl(26),nelemload(2,*),nbody,nelem,mi(*),kon(*),
      &  ielprop(*),index,mattyp,ithermal,iperturb(*),nload,idist,
+     &  nstate_,iul,
      &  i,j,k,i1,nmethod,kk,nelcon(2,*),nrhcon(*),nalcon(2,*),
      &  ielmat(mi(3),*),ielorien(mi(3),*),ipkon(*),indexe,
      &  ntmat_,nope,norien,ihyper,iexpl,kode,imat,iorien,istiff,
@@ -235,7 +236,9 @@
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
      &  m_3t(6,6), N_u(6,24),Mshell(24,24),gpthick(3,2),dett,dettt,
-     &  Qin(3,3),Qs(2,2),elcon(0:ncmat_,ntmat_,*)
+     &  Qin(3,3),Qs(2,2),elcon(0:ncmat_,ntmat_,*),
+     &  xstateini(nstate_,mi(1),*),xstate(nstate_,mi(1),*),
+     &  r0(3,3,4),qn(4)
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
      &  nelem,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,
@@ -344,17 +347,51 @@
             xg(i,j) = co(j,konl(i))
          enddo
       enddo 
+      iul=0
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!
+!     updated-Lagrangian rotation update (opt-in: the material
+!     defines at least 4 state variables; the nodal rotation
+!     quaternions are stored by resultsmech_us45 in xstate):
+!     the tangent is evaluated at the current iterate, where the
+!     stored state matches vold, so the rotation increment is zero
+!     and the nodal rotation matrices are the stored ones
+!
+         if((nstate_.ge.4).and.(iperturb(2).eq.1).and.
+     &        (iperturb(1).ge.2).and.(buckling.ne.1)) then
+            iul=1
+            do i=1,nope
+               do j=1,6
+                  vl6(j,i)=vold(j,konl(i))
+               enddo
+               do j=1,3
+                  vl6(3+j,i)=0.d0
+                  qn(j+1)=xstate(j+1,i,nelem)
+               enddo
+               qn(1)=xstate(1,i,nelem)
+               if(qn(1).eq.0.d0.and.qn(2).eq.0.d0.and.
+     &             qn(3).eq.0.d0.and.qn(4).eq.0.d0) then
+                  qn(1)=1.d0
+                  qn(2)=0.d0
+                  qn(3)=0.d0
+                  qn(4)=0.d0
+               endif
+               call cora_q2r(qn,r0(1,1,i))
+            enddo
+         else
+            do i=1,nope
+               do j=1,6
+                  vl6(j,i)=vold(j,konl(i))
+               enddo
+            enddo
+         endif
          do i=1,nope
             do j=1,3
                xg0(i,j)=xg(i,j)
                xg(i,j)=xg(i,j)+vold(j,konl(i))
             enddo
-            do j=1,6
-               vl6(j,i)=vold(j,konl(i))
-            enddo
          enddo
-         call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc,yloc)
+         call cora_setup(xg,xg0,vl6,nope,r0,iul,tm,tmg,x,uloc,yloc)
       else
          call us4_csys(xg,tm,tmg)
          x(1,:) = matmul(tm,xg(1,:))
@@ -425,7 +462,7 @@
 !     Kshell is constant, the nonlinearity is in the frame and in
 !     the local displacement extraction)
 !
-         call cora_tangent(xg,xg0,vl6,nope,Kshell,Dm,s,60)
+         call cora_tangent(xg,xg0,vl6,nope,r0,iul,Kshell,Dm,s,60)
 
       else
          Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))

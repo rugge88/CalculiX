@@ -307,7 +307,7 @@ c     Bernhardi end
      &           ne0,ipkon,thicke,
      &           integerglob,doubleglob,tieset,istartset,
      &           iendset,ialset,ntie,nasym,
-     &           ielprop,prop,nope)
+     &           ielprop,prop,nope,nstate_,xstateini,xstate)
           endif
           do jj=1,ndof*nope
             do ii=1,jj

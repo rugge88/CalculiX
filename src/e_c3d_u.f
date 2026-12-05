@@ -27,7 +27,7 @@
      &     ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &     ne0,ipkon,thicke,
      &     integerglob,doubleglob,tieset,istartset,iendset,ialset,ntie,
-     &     nasym,ielprop,prop,nope)
+     &     nasym,ielprop,prop,nope,nstate_,xstateini,xstate)
 !     
 !     computation of the element matrix and rhs for the user element
 !     of type u1
@@ -61,7 +61,9 @@
      &     ncmat_,intscheme,istep,iinc,iflag,ipompc(*),nodempc(3,*),
      &     nmpc,ikmpc(*),ilmpc(*),ne0,ndof,istartset(*),iendset(*),
      &     ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
-     &     nplkcon(0:ntmat_,*),npmat_
+     &     nplkcon(0:ntmat_,*),npmat_,nstate_
+!
+      real*8 xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*)
 !     
       real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &     ff(60),elconloc(ncmat_),coords(3),p1(3),
@@ -99,7 +101,8 @@
      &       ttime,time,istep,iinc,coriolis,xloadold,reltime,
      &       ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &       ne0,ipkon,thicke,integerglob,doubleglob,tieset,istartset,
-     &       iendset,ialset,ntie,nasym,ielprop,prop)
+     &       iendset,ialset,ntie,nasym,ielprop,prop,
+     &       nstate_,xstateini,xstate)
 !        
       elseif(lakonl(2:3).eq.'S3') then
         call e_c3d_us3(co,kon,lakonl,p1,p2,omx,bodyfx,nbody,s,sm,

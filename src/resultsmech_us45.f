@@ -198,7 +198,7 @@
      &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
      &     ielorien(mi(3),*),ntmat_,ipkon(*),ne0,
      &     istep,iinc,ne,mattyp,ithermal(2),iprestr,i,j,k,m1,m2,jj,
-     &     i1,kk,nener,indexe,nope,norien,iperturb(*),iout,
+     &     i1,kk,nener,indexe,nope,norien,iperturb(*),iout,iul,
      &     nal,icmd,ihyper,nmethod,kode,imat,iorien,ielas,
      &     istiff,ncmat_,nstate_,ikin,ielprop(*),
      &     nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,calcul_fn,
@@ -229,7 +229,7 @@
      &     Ethm(3),Ethf(3),tau(2),Smf(3),ti,ftherm(24),Kshell(24,24),
      &     kdmax,Kb(24,24),Ks(24,24),fintg(24),xg0(4,3),uloc(24),
      &     yloc(4,3)
-     &     ,vl6(6,4)
+     &     ,vl6(6,4),r0(3,3,4),qn(4),dv(3)
 !     
 !     gauss points 2x2
 !     
@@ -304,24 +304,65 @@
 !
 ! e0-frame base tm [3x3] -> tmg [18x18]
 !
+      iul=0
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
 !
 !     geometric nonlinearity: corotational frame based on the
 !     deformed element geometry; local strains and internal
 !     forces are evaluated in the corotated frame
 !
+!     updated-Lagrangian rotation update (opt-in: the material
+!     defines at least 4 state variables). The nodal rotation is
+!     kept as a UNIT QUATERNION in xstate(1:4,node,nelem),
+!     composed with the rotation increment dv = v - vold of the
+!     current iteration and stored back. vold always corresponds
+!     to the stored state (xstate), so the chain is consistent
+!     through iterations, increments, cutbacks (xstate restored
+!     from xstateini together with vold from vini) and output
+!     passes (dv = 0 there, the composition is the identity).
+!     This removes the 2*pi degeneration of the accumulated
+!     rotation-vector parametrization (see NOTES pitfall 18).
+!
+        if((nstate_.ge.4).and.(iperturb(2).eq.1).and.
+     &       (iperturb(1).ge.2)) then
+           iul=1
+          do k=1,nope
+            do j=1,6
+              vl6(j,k)=vl(j,k)
+            enddo
+            do j=1,3
+              dv(j)=v(3+j,konl(k))-vold(3+j,konl(k))
+              vl6(3+j,k)=dv(j)
+              qn(j+1)=xstate(j+1,k,i)
+            enddo
+            qn(1)=xstate(1,k,i)
+            if(qn(1).eq.0.d0.and.qn(2).eq.0.d0.and.
+     &           qn(3).eq.0.d0.and.qn(4).eq.0.d0) then
+              qn(1)=1.d0
+              qn(2)=0.d0
+              qn(3)=0.d0
+              qn(4)=0.d0
+            endif
+            call cora_q2r(qn,r0(1,1,k))
+            call cora_rupd(dv,qn)
+            do j=1,4
+              xstate(j,k,i)=qn(j)
+            enddo
+          enddo
+        else
+          do k=1,nope
+            do j=1,6
+              vl6(j,k)=vl(j,k)
+            enddo
+          enddo
+        endif
         do k=1,nope
           do j=1,3
             xg0(k,j)=xg(k,j)
             xg(k,j)=xg(k,j)+vl(j,k)
           enddo
         enddo
-        do k=1,nope
-          do j=1,6
-            vl6(j,k)=vl(j,k)
-          enddo
-        enddo
-        call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc,yloc)
+        call cora_setup(xg,xg0,vl6,nope,r0,iul,tm,tmg,x,uloc,yloc)
         ushell(1:24)=uloc(1:24)
         xloc0=.true.
       else
@@ -555,7 +596,7 @@
 !     corotational internal force: derivative of the local strain
 !     energy in the corotated frame (conservative formulation)
 !
-          call cora_fint(xg,xg0,vl6,nope,Kshell,Dm,fintg)
+          call cora_fint(xg,xg0,vl6,nope,r0,iul,Kshell,Dm,fintg)
         else
           Kshell=matmul(matmul(transpose(tmg),Kshell),(tmg))
           fintg=matmul(Kshell,ueg)
