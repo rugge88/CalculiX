@@ -494,14 +494,53 @@
       RETURN
       END
 !
-!     simple mass matrix (consistent translations, lumped rotary)
-      SUBROUTINE um4w_mass(X,h,rho,M)
+!     consistent covariant mass matrix
+!     u(r,s,t) = sum(hi*ui) + (h/2)*t*sum(hi*(wi x Vn_i))
+!     M = rho*int_A [ h*|u_m|^2 + (h^3/12)*|u_b|^2 ] dA
+!     (the translation-rotation coupling integrates to zero over the
+!     thickness because int_zeta zeta dzeta = 0); the rotational block
+!     uses the nodal directors: u_b,i = -skew(Vn_i)*wi
+      SUBROUTINE um4w_mass(X,h,rho,M,nodes)
+      USE um4w_mod
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: X(4,3),h,rho
       REAL*8, INTENT(OUT) :: M(24,24)
+      INTEGER, INTENT(IN) :: nodes(4)
       REAL*8 :: Nrs(4),dNr(4),dNs(4),g1(3),g2(3),c(3),detJ2
-      REAL*8 :: gp(2),dd
-      INTEGER :: i,j,k,ii,jj
+      REAL*8 :: Vn(4,3),S(3,3),S2(3,3)
+      REAL*8 :: gp(2),dd,dm,dk
+      INTEGER :: i,j,k,l,ii,jj,nq
+!
+!     nodal directors (averaged normals if available, local otherwise)
+      if(um4w_done.and.um4w_nk.ge.max(nodes(1),nodes(2),
+     &     nodes(3),nodes(4))) then
+        do i=1,4
+          do k=1,3
+            Vn(i,k)=xnav(k,nodes(i))
+          enddo
+        enddo
+      else
+        do i=1,4
+          if(i.eq.1) call um4w_shp(-1.d0,-1.d0,Nrs,dNr,dNs)
+          if(i.eq.2) call um4w_shp(+1.d0,-1.d0,Nrs,dNr,dNs)
+          if(i.eq.3) call um4w_shp(+1.d0,+1.d0,Nrs,dNr,dNs)
+          if(i.eq.4) call um4w_shp(-1.d0,+1.d0,Nrs,dNr,dNs)
+          do k=1,3
+            g1(k)=0.d0
+            g2(k)=0.d0
+            do j=1,4
+              g1(k)=g1(k)+dNr(j)*X(j,k)
+              g2(k)=g2(k)+dNs(j)*X(j,k)
+            enddo
+          enddo
+          call um4_cross(g1,g2,c)
+          dd=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+          do k=1,3
+            Vn(i,k)=c(k)/dd
+          enddo
+        enddo
+      endif
+!
       gp(1)=-0.577350269189626d0
       gp(2)=+0.577350269189626d0
       M(:,:)=0.d0
@@ -518,21 +557,29 @@
           enddo
           call um4_cross(g1,g2,c)
           detJ2=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
-          dd=rho*h*detJ2
+          dm=rho*h*detJ2
+          dk=rho*h**3/12.d0*detJ2
           do i=1,4
             do j=1,4
               do k=1,3
                 M(6*(i-1)+k,6*(j-1)+k)=
-     &               M(6*(i-1)+k,6*(j-1)+k)+dd*Nrs(i)*Nrs(j)
+     &               M(6*(i-1)+k,6*(j-1)+k)+dm*Nrs(i)*Nrs(j)
+              enddo
+              call um4w_crossmat(Vn(i,1),Vn(i,2),Vn(i,3),S)
+              call um4w_crossmat(Vn(j,1),Vn(j,2),Vn(j,3),S2)
+              do k=1,3
+                do l=1,3
+                  dd=0.d0
+                  do nq=1,3
+                    dd=dd+S(nq,k)*S2(nq,l)
+                  enddo
+                  M(6*(i-1)+3+k,6*(j-1)+3+l)=
+     &                 M(6*(i-1)+3+k,6*(j-1)+3+l)
+     &                 +dk*Nrs(i)*Nrs(j)*dd
+                enddo
               enddo
             enddo
           enddo
-        enddo
-      enddo
-      dd=rho*h**3/12.d0
-      do i=1,4
-        do k=1,3
-          M(6*(i-1)+3+k,6*(i-1)+3+k)=dd
         enddo
       enddo
       RETURN

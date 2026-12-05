@@ -189,6 +189,22 @@ case("Clamped cyl t=0.01 max radial u", "cyl_clamped_um4_n16_t001.inp",
      lambda w: max_radial(run_deck_cached(w, "cyl_clamped_um4_n16_t001.inp")),
      1.20e-2, "cross-element window (UM4/UM4C/US45/S8)", 0.5)
 
+# Cantilever strip, modal analysis (*FREQUENCY), flat mesh: this
+# exercises the flat-path consistent mass matrix (us4_M). Beam
+# theory: omega_1 = (1.875)^2*sqrt(EI/(rho*A*L^4)) = 0.3210 rad/s
+# (E=1000, t=0.01, h=0.1, rho=1, L=1).
+case("Cantilever strip N=32x2 freq mode 1", "freq_strip_um4.inp",
+     lambda w: first_frequency(run_deck_cached(w, "freq_strip_um4.inp")),
+     0.3210, "beam theory (1.875)^2*sqrt(EI/(rho*A*L^4))", 0.02)
+
+# Shallow-arc cantilever strip (warped mesh, covariant path): this
+# exercises the consistent covariant mass matrix um4w_mass. Same
+# beam-theory reference (arc length L=1, small curvature correction
+# below the 2% tolerance).
+case("Curved strip N=32x2 freq mode 1", "freq_curved_um4.inp",
+     lambda w: first_frequency(run_deck_cached(w, "freq_curved_um4.inp")),
+     0.3210, "beam theory (1.875)^2*sqrt(EI/(rho*A*L^4))", 0.02)
+
 # Clamped cylinder, t=0.001 (R/t=1000): documented thin-shell
 # boundary-layer/drilling oscillation (see README). Stability smoke
 # check only: the pointwise maximum must stay bounded.
@@ -197,6 +213,16 @@ case("Clamped cyl t=0.001 max radial u (bounded)",
      lambda w: max_radial(run_deck_cached(w, "cyl_clamped_um4_n16_t0001.inp")),
      0.33, "ASDShellQ4 N=16 (same oscillation, 0.91)", 0.0,
      lo=0.05, hi=1.5)
+
+def first_frequency(frd):
+    """First eigenfrequency (rad/time) from the .dat next to the .frd."""
+    dat = os.path.splitext(frd)[0] + ".dat"
+    for line in open(dat):
+        m = re.match(r"\s+1\s+\S+\s+(\S+)", line)
+        if m:
+            return float(m.group(1))
+    raise RuntimeError("no eigenvalues in " + dat)
+
 
 _cache = {}
 

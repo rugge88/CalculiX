@@ -430,7 +430,7 @@
         Qinavg = 0.5d0*Qinavg
         Qsavg = 0.5d0*Qsavg
         call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
-        call um4w_mass(xg,h,rho,Mshell)
+        call um4w_mass(xg,h,rho,Mshell,konl)
         do i=1,ndof*nope
           do j=1,ndof*nope
             s(i,j)  = Kshell(i,j)

@@ -25,6 +25,32 @@ exits non-zero if a check fails.
 | Thin-walled tube in torsion (closed cylinder) N=16x32, tip twist | 0.3214 | 0.3183 | Bredt TL/(GJ), J = 2*pi*R^3*t |
 | Clamped cylinder t=0.01, N=16, max radial u | 0.0134 | 0.010–0.013 | cross-element window (UM4/UM4C/US45/S8) |
 | Clamped cylinder t=0.001, N=16, max radial u | 0.326 (bounded) | 0.33 / 0.91 | see "documented phenomenon" below |
+| Cantilever strip N=32x2, mode 1 frequency | 0.32155 | 0.3210 | beam theory (1.875)^2*sqrt(EI/(rho*A*L^4)) |
+| Shallow-arc strip N=32x2 (warped), mode 1 frequency | 0.32105 | 0.3210 | beam theory (1.875)^2*sqrt(EI/(rho*A*L^4)) |
+
+## Mass matrix and modal analysis
+
+`*FREQUENCY` steps work with UM4. The flat path uses the validated
+consistent mass matrix of the flat shell (`us4_M`: rho*h translations,
+rho*h^3/12 local rotations). The warped (covariant) path builds a
+consistent covariant mass matrix (`um4w_mass` in `src/um4w_sub.f`):
+
+M = rho * int_A [ h*|u_m|^2 + (h^3/12)*|u_b|^2 ] dA,  u_b,i = w_i x Vn_i
+
+where Vn_i is the averaged nodal director. The translation-rotation
+coupling integrates to zero over the thickness (int of zeta d zeta = 0),
+and the rotational block reduces to (rho*h^3/12)*N_i*N_j*C_i^T C_j with
+C_i = -skew(Vn_i). Two validations are in `run.py`:
+
+- flat cantilever strip, mode 1: 0.32155 rad/s vs beam theory 0.3210 (0.15%);
+- shallow-arc cantilever strip (warped path, `um4w_mass`), mode 1:
+  0.32105 rad/s vs the same beam theory (0.015%).
+
+A unit test comparing `um4w_mass` against the reference consistent mass
+`us4_M` on a flat element matches to 2e-9 on all non-drilling dofs; the
+drilling rotary inertia is exactly zero by construction (the covariant
+kinematics w x Vn has no thickness-scaled drilling inertia), unlike the
+lumped rho*h^3/12 the old warped draft assigned to every rotation.
 
 ## Documented phenomenon: thin-shell oscillations on the clamped cylinder
 
