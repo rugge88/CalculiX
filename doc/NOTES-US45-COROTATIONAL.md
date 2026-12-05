@@ -129,40 +129,54 @@ plate element with 6 DOFs per node, e.g. also US3):
   (well-conditioned also for small rotations — an `acos`-based
   extraction carries ~1e-4 relative noise at small angles).
   The extraction itself lives in `cora_axial(r,om)`.
-- `cora_expn(v,R)`, `cora_om(th,psi,om)`: Rodrigues exponential
+- `cora_expn(v,R)`, `cora_om(th,qm,om)`: Rodrigues exponential
   and the exact relative rotation
-  `om = axial(exp(th^) exp(-psi^))` used for the local rotations
-  (first order: `th - psi`). The nodal total rotation is
-  interpreted through the exponential map, so the extraction is
-  geometrically exact within the increment.
+  `om = axial(exp(th^) qm^T)` with `qm = tmᵀ tm0` used for the
+  local rotations (first order: `th - psi`). The nodal total
+  rotation is interpreted through the exponential map, so the
+  extraction is geometrically exact within the increment.
+  The relative frame rotation enters as a *matrix* (`qm`), not
+  through its rotation vector `psi`: the matrix chain
+  `exp(th^) qm^T` is continuous across `|psi| = pi`, where any
+  extraction of `psi` itself has a representation jump.
 - `cora_jacob(om,sl,J)`, `cora_inv3(A,B)`: left/right Jacobians of
   SO(3) and a 3x3 inverse, used by the projector for the exact
   rotation blocks
-  `d om/d theta = J_l(om)^-1 J_l(theta)` and
-  `d om/d psi = -J_r(om)^-1 J_l(psi)`.
+  `d om/d theta = J_l(om)^-1 J_l(theta)` and, in the matrix
+  form, `d om/d xd = -J_r(om)^-1 vee(dtm dtm0ᵀ dtm)` — the
+  equivalent of the psi-chain
+  `d om/d psi = -J_r(om)^-1 J_l(psi)` composed with
+  `d psi/d xd = J_l(psi)^-1 vee(...)`, but free of the `psi`
+  extraction (no branch at `|psi| = pi`).
 - `cora_setup(...)`: frame + reference geometry in the reference
   frame `x_loc = tm0 (x0 - c0)` + corotational local displacement
   vector:
   - translations: `u_loc,i = tm (xd,i - cd) - tm0 (x0,i - c0)`
     (rigid translation and rotation exactly filtered),
   - rotations: `θ_loc,i = tm · om_i`, with
-    `om_i = axial(exp(θ^_i) exp(-ψ^))` the exact relative
-    rotation of the node with respect to the frame
+    `om_i = axial(exp(θ^_i) qm^T)` and `qm = tmᵀ tm0` the exact
+    relative rotation of the node with respect to the frame
     (first order: `θ_i - ψ`; see `cora_om`).
 - `cora_projan(...)`: the corotational projector
   `P = ∂u_loc/∂u` **analytically**. The frame Jacobians are the
   exact derivatives of the frame construction of `cora_axes`
   (`J_v` from the edge cross products, `J_n` of the normal,
-  `J_w`/`J_e1`/`J_e2` of the first-edge direction), and the
-  sensitivity of the relative frame rotation vector `psi` maps
-  the spatial increment `dw = vee(dQ Q^T)` through the inverse
-  LEFT Jacobian of SO(3): `dpsi = J_l(psi)^-1 dw`, with
-  `J_l = I + ((1-cos phi)/phi^2) psi^ + ((phi-sin phi)/phi^3) psi^2`.
+  `J_w`/`J_e1`/`J_e2` of the first-edge direction). The frame
+  rotation sensitivity enters through the *matrix* increment
+  `dW = dtm dtm0ᵀ dtm`, projected onto the rotation increment
+  by the inverse right Jacobian of the extracted relative
+  rotation: the rotation blocks are
+  `P_rot/xd = dt · om_i - tm · J_r(om_i)^-1 vee(dW)` and
+  `P_rot/θ = tm · J_l(om_i)^-1 J_l(θ_i)` (block-diagonal).
+  This is algebraically equivalent to the psi-chain
+  `dpsi = J_l(psi)^-1 dw` composed with
+  `d om/d psi = -J_r(om)^-1 J_l(psi)` (the derivation in
+  `doc/us45_cora_projector_derivation.py` / `.pdf` uses the
+  psi-chain; the code uses the matrix form because it carries
+  no `psi` extraction and therefore no branch at `|psi| = pi`).
   (Warning: with this increment convention the correct map is
-  the *left* Jacobian, not the right one.) The full derivation
-  and its symbolic verification (SymPy, exact arithmetic) are
-  in `doc/us45_cora_projector_derivation.py` and
-  `doc/us45_cora_projector_derivation.pdf`.
+  the *left* Jacobian in the psi-chain, equivalently the
+  *right* Jacobian on the matrix increment — not vice versa.)
 - `cora_projuloc_fd(...)`: the same projector by central finite
   differences of the kinematic map. Kept only for validation
   (the FD projector carries ~2e-5 cancellation noise on the
@@ -266,6 +280,46 @@ analyses cannot pass them: use displacement control.
     (nodes (x, y, 0)) so that dof 3 is the normal, as in all
     `test/us45nl*` decks.
 
+18. **Rotational dofs of user elements are updated by simple
+    addition** (`resultsini.c`, `v[mt*i+j]+=bnac`; the exact
+    composition routine `addshell.f` is compiled but its only
+    call site is commented out — upstream abandoned true
+    rotational-dof shells in favor of the expand-to-3D
+    approach). The nodal value is therefore an *accumulated
+    rotation vector* whose parametrization degenerates at
+    |theta| = 2*pi (`det J_l(theta) = sinc^2(theta/2) -> 0`).
+    An analysis whose equilibrium state needs a total nodal
+    rotation of exactly 2*pi (e.g. a strip closing into a full
+    ring, kappa*L = 2*pi) ends on the singular point of the
+    parametrization and cannot converge, no matter how good
+    the element tangent is. Note that re-activating `addshell`
+    would NOT fix this: it converts the composed rotation back
+    to a vector with `acos`, singular already at pi. The clean
+    fix would be a quaternion (or incremental) nodal rotation
+    state in the solver core. The corotational element itself
+    is exact for any accumulated value below 2*pi (see the
+    `us45nlringclose` benchmark, which closes at kappa*L = pi,
+    the injectivity boundary).
+
+19. **The NLGEOM force-residual norm degenerates without real
+    forces.** With moment-only loading or rotation control,
+    the "average force" `qam` of `nonlingeo.c` collapses to
+    ~0 (the log prints `average force= 0.000000`), and the
+    convergence test `ram <= c1*qam` can only be met by a
+    residual that is identically zero: the cvg file then shows
+    the displacement correction decaying quadratically while
+    the "RESID. FORCE %" *grows* (the denominator vanishes) —
+    18-50 spurious iterations per increment and cutbacks down
+    to dt ~ 7e-4, which exhausts the increment budget although
+    the Newton iteration itself is healthy. Fix inside the
+    deck: `*CONTROLS,PARAMETERS=FIELD` with the 4th field
+    (`qau`, ctrl[21]) set to the physical load scale (for
+    rotation control the expected reaction moment,
+    M = E*t^3*b/12 * 2*pi/L for the ring deck): `qam` is then
+    fixed (`nonlingeo.c: if(qau>1e-10) qam[0]=qau`) and the
+    increment converges in 3-6 iterations. The element
+    formulation is not involved.
+
 
 
 ## 3. Validation benchmarks (test/us45nl*.inp)
@@ -285,6 +339,7 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0495, 4.249, 9.757 | analytic 1x, 4x, 9x (+2.1% at 20x2, +0.9% at 40x2); S8R 1.0280 |
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3169 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
 | `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.512 P_cr, softening branch | S8R within 0.3% along the whole path |
+| `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-10.243,-6.509), ry_tip = pi | analytic (-10,-6.366): +2.4% at 40x1; halves at 80x1 (O(h), see below) |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -337,9 +392,37 @@ i.e. first order convergence towards the exact solution, as
 expected for a linear flat shell element with a corotational
 frame.
 
+The same convergence study for the semi-ring closure
+(`us45nlringclose`, analytic target tip `(ux,uz)=(-10,-6.3662)`,
+`ry_tip = pi` exactly imposed):
+
+| elements | ux error | uz error | rotation error at x=2.5 |
+|----------|----------|----------|-------------------------|
+| 40 | 2.4% | 2.2% | +7.3% (0.8424 vs 0.7854) |
+| 80 | 1.3% | 1.2% | +3.7% (0.8147 vs 0.7854) |
+
+All errors halve with the mesh (first order, as for the
+roll-up): the deviation from the elastica is pure
+discretization, not a missing term in the formulation.
+
+Why the deck imposes an end **rotation** instead of an end
+moment: a moment is a dead load whose lever arm collapses as
+the strip rolls up, so the load case with M at the tip closes
+only kappa*L ~ 1.36 (that solution is *correct* for that
+load; verified against the linear solution with a force
+couple). Rotation control is statically determinate: the
+reaction is whatever moment is needed, the curvature is
+constant, and the strip follows the elastica up to the
+parametrization limit of pitfall 18 (kappa*L = pi here;
+kappa*L = 2*pi would end exactly on the 2*pi degeneracy).
+The convergence norm needs pitfall 19's `qau` fix because
+the load case contains no real forces.
+
 Wall-clock times (1 CPU, debug build) for the committed decks:
-US45 1-25 s per case; the equivalent-convergence S8R meshes run
-2-13 s. The projector is analytic (`cora_projan`): each internal
+US45 1-50 s per case (the semi-ring closure runs ~44 s, mostly
+spent in the many increments of the rotation-controlled path);
+the equivalent-convergence S8R meshes run 2-13 s. The projector
+is analytic (`cora_projan`): each internal
 force evaluation costs one frame construction plus O(nn^2)
 algebra instead of 6*nn*2 kinematic evaluations, which made the
 NLGEOM decks 5.6-6.9x faster end-to-end (Vlasov 71 to 13 s,
@@ -349,6 +432,18 @@ fewer increments). The consistent tangent is still obtained by
 element-level central differences of `cora_fint`, but each of
 its 48 evaluations is now cheap, so the tangent no longer
 dominates the cost.
+
+The matrix-form relative rotation (`qm = tm^T tm0`, the
+psi-free refactor of `cora_om` and of the projector's rotation
+blocks) changed only the Newton paths: annulus by 1.2e-4
+relative on a minor component, twist and L-shape by ~3e-7,
+roll-up/right-angle/post-buckling final values identical to
+roundoff (only the printed convergence history differs),
+buckling decks and `us45nltwist1inc` bit-identical. The
+references of the decks whose `.dat` files changed were
+regenerated (annulus, L-shape, post-buck, right-angle,
+roll-up, twist) and `us45nlringclose` was added with its
+own reference.
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -395,10 +490,16 @@ tangent by differentiating the complete residual.
 
 **Rotation parametrization.**
 The local rotation is extracted exactly within the increment:
-om = axial(exp(theta^) exp(-psi^)) instead of the first-order
-theta - psi (cora_om; first-order consistency verified), with
-the parameter Jacobians d om/d theta = J_l(om)^-1 J_l(theta)
-and d om/d psi = -J_r(om)^-1 J_l(psi) in the projector
+om = axial(exp(theta^) qm^T) with qm = tm^T tm0 (equivalent to
+exp(-psi^), psi = rotation vector of tm^T tm0) instead of the
+first-order theta - psi (cora_om; first-order consistency
+verified), with the parameter Jacobians
+
+d om/d theta = J_l(om)^-1 J_l(theta)
+d om/d xd   = -J_r(om)^-1 vee(dtm dtm0^T dtm)
+            = -J_r(om)^-1 J_l(psi) dpsi  (psi-chain form)
+
+in the projector
 (verified against 60-digit finite differences of the exact
 map; see doc/us45_cora_projector_derivation.pdf). The angle
 extraction uses atan2 (well-conditioned at small angles; the
@@ -413,25 +514,36 @@ reproduces the 20-increment reference to 2e-4 relative.
 **Rotation update: choice made and alternatives evaluated.**
 The O(increment^2) path dependence has two distinct sources:
 (a) the solver adds the rotational increments vectorially
-(vold) — outside the element's control; (b) the element
-interpreted the accumulated rotations linearly. Alternatives
-considered for this work:
+(vold; confirmed in `resultsini.c`, see pitfall 18) — outside
+the element's control; (b) the element interpreted the
+accumulated rotations linearly. Alternatives considered for
+this work:
 1. Exact extraction within the element (implemented): the
    nodal rotation is interpreted through the exponential map;
    removes (b) entirely, fits cora2d.f, costs two Rodrigues
    exponentials and one axial extraction per node. Measured:
    the annulus benchmark improves from 14% to 6% error against
    the S8R reference; buckling and beamb bit-identical.
+   The relative frame rotation is kept in matrix form
+   (`qm = tm^T tm0`, `om = axial(exp(th^) qm^T)`) so that the
+   kinematic map and its analytic projector are continuous
+   across `|psi| = pi`, where a rotation-vector extraction of
+   the *relative* frame would branch.
 2. Modifying the solver update (composing increments with
    exp in the vold update): would remove (a), but touches the
    shared Newton path of all elements (beams, native shells,
    MPCs), restart, output and MPI — out of scope for a user
-   element PR.
+   element PR. It would also have to replace the accumulated
+   rotation vector by a non-degenerate state (quaternion or
+   increment storage): composing through `addshell`-style
+   `acos` extraction only moves the singularity from 2*pi
+   down to pi.
 3. Updated-Lagrangian corotational (refresh the reference
    frame each increment): would keep the relative rotations
    small by construction, but requires per-element persistent
    state, which user elements do not have in ccx (fragile
-   with restart/MPI).
+   with restart/MPI). It would not remove (a) either: the
+   accumulated dof is what degenerates.
 4. Geometrically exact shell (Simo-type) formulation: would
    replace the whole local formulation; overkill for US45.
 Chosen: 1 (element-side exactness), documented here.
