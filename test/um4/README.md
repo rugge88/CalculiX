@@ -133,6 +133,77 @@ recommended way to assess accuracy for thin shells.
 Reference formulation: [The MITC4+ shell element and its performance](https://web.mit.edu/kjb/www/Principal_Publications/The_MITC4_plus_shell_element_and_its_performance.pdf),
 Computers & Structures 169 (2016) 57–68.
 
+## Cross-element check: UM4 vs native S8 with plasticity
+
+UM4 (total-strain J2, layered plane stress) is cross-checked
+against the native CalculiX **S8** element, which ccx expands to a
+20-node brick and treats with full 3D incremental J2 plasticity -
+the most independent reference available in this code base
+(there is no other MITC4+ elastoplastic open-source implementation
+to compare against). Material: E = 1000, nu = 0.3, sigma_y = 10
+with linear hardening H = 100 (sigma_y = 20 at eps_pl = 0.1).
+
+**Case A - uniaxial tension strip (mechanically equivalent).**
+Tip displacement control to eps = 0.12, N = b*t*sigma(eps):
+
+| model | N |
+|---|---|
+| analytic (hardening curve) | 0.020000 |
+| S8 (32x4) | 0.020000 (exact) |
+| UM4 (single column) | 0.020000 (exact) |
+
+UM4 with 2+ element columns does not converge for this
+membrane-dominated plastic problem (see limitations below).
+
+**Case B - thin cantilever in plastic bending (equivalent), tip
+delta = -1.5 (deep plastic), L/t = 100.** Metric: mid-span uz
+(tip is prescribed, so the interior deflection carries the
+information):
+
+| model | mid-span uz |
+|---|---|
+| UM4 | -0.5068 |
+| S8 | -0.5231 |
+
+ratio S8/UM4 = **1.032** (regression-checked in `run.py`).
+
+**Case B2 - thicker walls (expected NOT to coincide).** Same
+cantilever with t = 0.1 and proportionally larger tip motion,
+driving the shell toward its validity limit:
+
+| L/t | UM4 | S8 | S8/UM4 |
+|---|---|---|---|
+| 10 | -0.05110 | -0.05295 | 1.036 |
+| 5 | -0.03802 | -0.03742 | 0.984 |
+| 2 | diverges (out of shell validity) | -0.0183 | n/a |
+
+For moderately thick walls (L/t >= 5) the two formulations still
+agree within ~2-4%. At L/t = 2 the shell assumptions break down:
+the UM4 layered shell no longer converges while the 3D-expanded
+S8 completes - the results genuinely do not coincide there. The
+same happens for the tension case above and for shallow-arch
+membrane plasticity: the total-strain plane-stress formulation
+loses ellipticity in non-proportional/membrane-dominated plastic
+states where 3D flow plasticity remains stable. Use hardening and
+small increments there, or a 3D element.
+
+**Would shear-deformable shells fix the thick-wall gap?** Only
+partially. UM4 is already shear deformable (Mindlin/ANS transverse
+shear), but its shear stays elastic and its stress state is
+plane stress (sigma_zz = 0, sigma_r effects absent). For
+moderately thick walls the dominant error sources are (a) the
+missing transverse-shear plasticity and (b) the plane-stress
+yield condition; adding shear plasticity + a sigma_33 term would
+close most of the gap for L/t ~ 5-10. For genuinely thick walls
+(L/t < ~3, or R/t < ~5 under pressure where the radial stress
+participates in yielding) no shell formulation of this type is
+adequate: use 3D solids (as S8-expansion effectively does).
+
+**Hardening.** All cross-check cases use the piecewise-linear
+`*PLASTIC` hardening curve; the return mapping follows it exactly
+(unit test: linear hardening sigma(eps) reproduced to 14 digits;
+perfect plasticity and pure shear also exact).
+
 ## Images (displacement and von Mises stress at convergence)
 
 Regenerate with `CCX=/path/to/CalculiX python3 make_images.py` (writes to `img/`):

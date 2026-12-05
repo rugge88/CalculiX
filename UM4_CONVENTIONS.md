@@ -128,6 +128,18 @@ there tangent and secant coincide. The plasticity formulation is
 total-strain (Hencky) J2: exact for monotonic proportional loading,
 no unloading/cyclic response (user elements carry no `xstate`).
 
+**Tangent choice in `um4pl_eps` (important)**: the returned tangent
+is the *incremental*-theory consistent tangent evaluated at the
+returned stress, `Ct = Ce - (Ce n)(n^T Ce)/(n^T Ce n + H')`, used
+as a quasi-Newton tangent for the total-strain functional. Do NOT
+replace it with the exact deformation-theory derivative
+(`dsig/deps = c*Ce + (Ce eps) dc/deps`): that tangent is exact but
+loses positive definiteness - with perfect plasticity it is
+singular in the flow direction and Newton diverges (verified: the
+plastic-hinge strip stops converging). The equilibrium is governed
+by the exact B^T sigma internal force, so the converged results
+are independent of the (robust) tangent choice.
+
 ## 10. Element definition in the input deck
 
 ```
