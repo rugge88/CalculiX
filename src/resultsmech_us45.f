@@ -193,6 +193,7 @@
       character*8 lakon(*)
       character*80 amat,matname(*)
 !     
+      logical xloc0
       integer kon(*),konl(26),mi(*),
      &     nelcon(2,*),nrhcon(*),nalcon(2,*),ielmat(mi(3),*),
      &     ielorien(mi(3),*),ntmat_,ipkon(*),ne0,
@@ -226,7 +227,8 @@
      &     t1g(2,*),temp_grad0,temp_grad,dett,dettt,tmg(24,24),ueg(24),
      &     gpthick(3,2),aa,alp(3),pgauss(3),Dm(3,3),Db(3,3),Ds(2,2),
      &     Ethm(3),Ethf(3),tau(2),Smf(3),ti,ftherm(24),Kshell(24,24),
-     &     kdmax,Kb(24,24),Ks(24,24),fintg(24)
+     &     kdmax,Kb(24,24),Ks(24,24),fintg(24),xg0(4,3),uloc(24)
+     &     ,vl6(6,4)
 !     
 !     gauss points 2x2
 !     
@@ -300,8 +302,32 @@
       enddo
 !
 ! e0-frame base tm [3x3] -> tmg [18x18]
-      call us4_csys(xg,tm,tmg)  ! | call us3_csys_cr(xg,tm,tmg)
-      call us4_xu(x,ushell,ueg,xg,tm,vl(1:6,1:4))  
+!
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!
+!     geometric nonlinearity: corotational frame based on the
+!     deformed element geometry; local strains and internal
+!     forces are evaluated in the corotated frame
+!
+        do k=1,nope
+          do j=1,3
+            xg0(k,j)=xg(k,j)
+            xg(k,j)=xg(k,j)+vl(j,k)
+          enddo
+        enddo
+        do k=1,nope
+          do j=1,6
+            vl6(j,k)=vl(j,k)
+          enddo
+        enddo
+        call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc)
+        ushell(1:24)=uloc(1:24)
+        xloc0=.true.
+      else
+        call us4_csys(xg,tm,tmg)
+        call us4_xu(x,ushell,ueg,xg,tm,vl(1:6,1:4))
+        xloc0=.false.
+      endif
 !
 !     q contains the nodal forces per element; initialization of q
 !
@@ -369,7 +395,7 @@
 !
         call us3_linel_Qi(e,un,Qin,Qs) 
 !
-        Dm=Dm+Qin**gpthick(ii,2)*dett
+        Dm=Dm+Qin*gpthick(ii,2)*dett
         Db=Db+Qin*((gpthick(ii,1))**2)*gpthick(ii,2)*dettt
         Ds=Ds+Qs*gpthick(ii,2)*dett 
 !
@@ -523,8 +549,16 @@
         Kshell(18,18)=kdmax/10000.d0
         Kshell(24,24)=kdmax/10000.d0        
 !
-        Kshell=matmul(matmul(transpose(tmg),Kshell),(tmg))    
-        fintg =matmul(Kshell,ueg)
+        if(xloc0) then
+!
+!     corotational internal force: derivative of the local strain
+!     energy in the corotated frame (conservative formulation)
+!
+          call cora_fint(xg,xg0,vl6,nope,Kshell,fintg)
+        else
+          Kshell=matmul(matmul(transpose(tmg),Kshell),(tmg))
+          fintg=matmul(Kshell,ueg)
+        endif
         do k=1,nope
           konl(k)=kon(indexe+k)
           do j=1,3

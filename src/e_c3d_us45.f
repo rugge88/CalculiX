@@ -218,7 +218,7 @@
      &  ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
      &  nplkcon(0:ntmat_,*),npmat_,jjj
 !
-      real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
+      real*8 co(3,*),xl(4,3),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &  ff(60),elconloc(ncmat_),coords(3),p1(3),
      &  p2(3),eth(6),rhcon(0:1,ntmat_,*),reltime,prop(*),tm(3,3),
      &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -229,6 +229,7 @@
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(24,24),
      &  a,xi11,xi12,xi22,xk,e1(3),offset1,offset2,y1,y2,y3,z1,z2,z3,
      &  sg(24,24), h, Dm(3,3),q1,Nrs(4), dNr(4), dNs(4),x(4,3), xc(3),
+     &  xg0(4,3), vl6(6,4), uloc(24),
      &  Jm(2,2), xg(4,3), invJm(2,2), detinvJm, detJm, dNx(4), dNy(4),
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
@@ -310,14 +311,9 @@
         endif
       endif
       !
-      !     displacements for 2nd order static and modal theory
-      !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &          (stiffness.eq.1).and.(buckling.eq.0)) then
-         write(*,*) '*ERROR in e_c3d_US3: no second order'
-         write(*,*) '       calculation for this type of element'
-         call exit(201)
-      endif
+      !     geometric nonlinearity is handled by a corotational
+      !     formulation (element frame based on the deformed
+      !     geometry); buckling/coriolis are still not supported
       !
       if((buckling.eq.1).or.(coriolis.eq.1)) then
          write(*,*) '*ERROR in e_c3d_US3: no buckling'
@@ -350,14 +346,24 @@
             xg(i,j) = co(j,konl(i))
          enddo
       enddo 
-      !
-      ! element frame & transformation matrix tm (e1,e2,e3)T              
-      call us4_csys(xg,tm,tmg)
-      ! nodal coordinates in element frame:
-      x(1,:) = matmul(tm,xg(1,:))
-      x(2,:) = matmul(tm,xg(2,:))
-      x(3,:) = matmul(tm,xg(3,:))
-      x(4,:) = matmul(tm,xg(4,:))   
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+         do i=1,nope
+            do j=1,3
+               xg0(i,j)=xg(i,j)
+               xg(i,j)=xg(i,j)+vold(j,konl(i))
+            enddo
+            do j=1,6
+               vl6(j,i)=vold(j,konl(i))
+            enddo
+         enddo
+         call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc)
+      else
+         call us4_csys(xg,tm,tmg)
+         x(1,:) = matmul(tm,xg(1,:))
+         x(2,:) = matmul(tm,xg(2,:))
+         x(3,:) = matmul(tm,xg(3,:))
+         x(4,:) = matmul(tm,xg(4,:))
+      endif
       !
       Dm(:,:) = 0.d0
       Db(:,:) = 0.d0
@@ -414,12 +420,27 @@
       Kshell(18,18) = kdmax/10000.d0
       Kshell(24,24) = kdmax/10000.d0        
       !
-      Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))  
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!
+!     geometrically nonlinear calculation: consistent tangent of
+!     the corotational internal force (the local stiffness matrix
+!     Kshell is constant, the nonlinearity is in the frame and in
+!     the local displacement extraction)
+!
+         call cora_tangent(xg,xg0,vl6,nope,Kshell,s,60)
+
+      else
+         Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))
+         do i=1,ndof*nope
+           do j=1,ndof*nope
+             s(i,j)  = Kshell(i,j)
+           enddo
+         enddo
+      endif
       Mshell = matmul(matmul(transpose(tmg),Mshell),(tmg))  
       !
       do i=1,ndof*nope
         do j=1,ndof*nope
-          s(i,j)  = Kshell(i,j)
           sm(i,j) = Mshell(i,j)
         enddo
       enddo            

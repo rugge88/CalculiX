@@ -4702,6 +4702,56 @@ Following loadings are implemented:
 \item Element face pressure loads.
 \end{itemize}
  
+\subsubsection{User Element: 4-node shell element (US45)}
+
+The US45 element is a flat 4-node shell element with six degrees of
+freedom per node (three translations and three rotations, the
+rotation about the shell normal being stabilized by an artificial
+drilling stiffness). It is based on a Mindlin-Reissner type
+formulation with separate membrane, bending and transverse shear
+contributions, Simpson integration through the thickness (three
+points) and assumed natural strains for the shear field. Being a
+user element it is not expanded into a brick element; the shell
+degrees of freedom are the actual degrees of freedom of the
+system, which makes the element suitable for connections with
+beam user elements (U1) through the rotational degrees of freedom.
+
+The element can be used for linear elastic calculations (both
+geometrically linear and nonlinear). For geometrically nonlinear
+steps (\htmlref{*STEP}{step}, NLGEOM parameter) a corotational
+formulation is applied: the element frame is derived from the
+deformed element geometry, rigid body motions are filtered from
+the local displacement vector and the internal forces are
+obtained as the derivative of the local strain energy with
+respect to the global degrees of freedom (element independent
+corotational formulation, cf. Rankin and Brogan; Garcea, Madeo and
+Casciaro). The formulation allows arbitrarily large rigid body
+motions and large element rotations at small local strains.
+Buckling, Coriolis, body force and contact calculations are not
+supported for this element, nor are nonlinear material models.
+
+Since the corotational tangent converges at a nearly linear rate,
+it can be necessary to relax the incrementation controls, e.g. by
+means of a \htmlref{*CONTROLS}{controls},PARAMETERS=TIME
+INCREMENTATION card.
+
+\paragraph{Input deck syntax}\mbox{} \\
+
+\noindent
+Declare the usage of the element:
+\begin{verbatim}
+*USER ELEMENT,TYPE=US45,NODES=4,INTEGRATION POINTS=12,MAXDOF=6
+\end{verbatim}
+and assign thickness and material:
+\begin{verbatim}
+*USER SECTION,ELSET=<elset_label>,MATERIAL=<material>,CONSTANTS=1
+<shell thickness>
+\end{verbatim}
+
+\noindent
+Example files: us45nlrollup, us45nllshape, us45nltwist,
+us45nlrightangle, us45nlannulus, us45nlvlasov.
+
 \subsubsection{\label{substructurelem}Substructure (Superelement)}
 
 A substructure (also called superelement in some coded) is an element
