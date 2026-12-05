@@ -241,8 +241,9 @@
 !     
       kal=reshape((/1,1,2,2,3,3,1,2,1,3,2,3/),(/2,6/))
 !     
-      nope=2
-!     
+      nope=ichar(lakon(i)(8:8))
+      if(nope.le.0) nope=2
+!
       indexe=ipkon(i)
 !     
 !     material and orientation
@@ -429,7 +430,7 @@ c      write(*,*) 'u1 element ',i
       bey=1.d0/(1.d0-aly)
       bez=1.d0/(1.d0-alz)
 !     
-      do jj=1,nope
+      do jj=1,2
 !     
 !     calculating the derivative of the local displacement and
 !     rotation values (from Eqn. (19) and (20) in Luo)
@@ -610,24 +611,23 @@ c        enddo
 !     
 !     calculation of the global nodal forces
 !     
-        if(calcul_fn.eq.1)then
-          node=kon(indexe+jj)
-          do j=1,3
-            fn(j,node)=fn(j,node)+tm(1,j)*stre(1)
-     &           +tm(2,j)*stre(4)
-     &           +tm(3,j)*stre(5)
-            fn(j+3,node)=fn(j+3,node)+tm(1,j)*stre(6)
-     &           +tm(2,j)*stre(2)
-     &           +tm(3,j)*stre(3)
-c            fn(j,node)=fn(j,node)+tm(1,j)*stre(1)
-c     &           +tm(2,j)*stre(2)
-c     &           +tm(3,j)*stre(3)
-c            fn(j+3,node)=fn(j+3,node)+tm(1,j)*stre(4)
-c     &           +tm(2,j)*stre(5)
-c     &           +tm(3,j)*stre(6)
-          enddo
-        endif
       enddo
+!
+!     consistent internal forces: fn = k.u (needed for the
+!     residual in nonlinear iterations such as contact)
+!
+      if(calcul_fn.eq.1) then
+         call e_c3d_u1beamf(co,kon,indexe,xl,dl,e1,e2,e3,a,e,un,
+     &        xi11,xi22,xk,v,fn,mi)
+      endif
+!
+!     internal forces of the ghost skin (user element declared
+!     with more than two nodes)
+!
+      if((nope.gt.2).and.(calcul_fn.eq.1)) then
+         call e_c3d_u1ghostf(co,kon,indexe,lakon,i,xl,dl,e1,a,
+     &        e,un,v,fn,mi)
+      endif
 !     
 !     q contains the contributions to the nodal force in the nodes
 !     belonging to the element at stake from other elements (elements

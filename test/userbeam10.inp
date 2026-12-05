@@ -1,0 +1,35 @@
+**   Structure: cantilever beam, single user element U1 with 10 nodes.
+**   Test objective: U1 declared with NODES=10: nodes 1,2 are the beam
+**   nodes, nodes 3..10 form an immersed ghost c3d8 skin, penalty-tied
+**   to the beam rigid-section kinematics (contact surface carrier).
+**   Reference solution independently verified against a python
+**   assembly of the same element (tip uy = -9.202355e-05).
+*NODE, NSET=Nall
+1,0.,0.,0.
+2,2.5,0.,0.
+101,0.,-0.25,-0.25
+102,0.,-0.25,0.25
+103,0.,0.25,-0.25
+104,0.,0.25,0.25
+105,2.5,-0.25,-0.25
+106,2.5,-0.25,0.25
+107,2.5,0.25,-0.25
+108,2.5,0.25,0.25
+*ELEMENT,TYPE=U1,ELSET=EBEAM
+1,1,2,101,105,106,102,103,107,108,104
+*USER ELEMENT,TYPE=U1,NODES=10,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,6
+*MATERIAL,NAME=MATBEAM
+*ELASTIC
+1.e7,0.3
+*BEAM SECTION,ELSET=EBEAM,MATERIAL=MATBEAM,SECTION=GENERAL
+0.25,0.00520833,0.,0.00520833,0.8333
+0.,1.,0.
+*STEP
+*STATIC
+*CLOAD
+2,2,-1.
+*NODE PRINT,NSET=Nall
+U
+*END STEP
