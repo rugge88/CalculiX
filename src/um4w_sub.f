@@ -494,6 +494,48 @@
       RETURN
       END
 !
+!     nodal directors: averaged normals shared between adjacent
+!     elements (required for compatibility); fall back to the
+!     element-local surface normals if the prepass did not run
+      SUBROUTINE um4w_dirs(X,nodes,Vn)
+      USE um4w_mod
+      IMPLICIT NONE
+      REAL*8, INTENT(IN) :: X(4,3)
+      INTEGER, INTENT(IN) :: nodes(4)
+      REAL*8, INTENT(OUT) :: Vn(4,3)
+      REAL*8 :: Nrs(4),dNr(4),dNs(4),g1(3),g2(3),c(3),dd
+      INTEGER :: i,j,k
+      if(um4w_done.and.um4w_nk.ge.max(nodes(1),nodes(2),
+     &     nodes(3),nodes(4))) then
+        do i=1,4
+          do k=1,3
+            Vn(i,k)=xnav(k,nodes(i))
+          enddo
+        enddo
+      else
+        do i=1,4
+          if(i.eq.1) call um4w_shp(-1.d0,-1.d0,Nrs,dNr,dNs)
+          if(i.eq.2) call um4w_shp(+1.d0,-1.d0,Nrs,dNr,dNs)
+          if(i.eq.3) call um4w_shp(+1.d0,+1.d0,Nrs,dNr,dNs)
+          if(i.eq.4) call um4w_shp(-1.d0,+1.d0,Nrs,dNr,dNs)
+          do k=1,3
+            g1(k)=0.d0
+            g2(k)=0.d0
+            do j=1,4
+              g1(k)=g1(k)+dNr(j)*X(j,k)
+              g2(k)=g2(k)+dNs(j)*X(j,k)
+            enddo
+          enddo
+          call um4_cross(g1,g2,c)
+          dd=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+          do k=1,3
+            Vn(i,k)=c(k)/dd
+          enddo
+        enddo
+      endif
+      RETURN
+      END
+!
 !     consistent covariant mass matrix
 !     u(r,s,t) = sum(hi*ui) + (h/2)*t*sum(hi*(wi x Vn_i))
 !     M = rho*int_A [ h*|u_m|^2 + (h^3/12)*|u_b|^2 ] dA

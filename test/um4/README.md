@@ -27,6 +27,37 @@ exits non-zero if a check fails.
 | Clamped cylinder t=0.001, N=16, max radial u | 0.326 (bounded) | 0.33 / 0.91 | see "documented phenomenon" below |
 | Cantilever strip N=32x2, mode 1 frequency | 0.32155 | 0.3210 | beam theory (1.875)^2*sqrt(EI/(rho*A*L^4)) |
 | Shallow-arc strip N=32x2 (warped), mode 1 frequency | 0.32105 | 0.3210 | beam theory (1.875)^2*sqrt(EI/(rho*A*L^4)) |
+| Pressurized cyl N=16x32 mid radial u_r | 0.009952 | 0.01 | membrane analytic pR^2/(Et) |
+| Pressurized cyl N=16x32 mid sigma_theta | 9.9516 | 10.0 | membrane analytic pR/t |
+| Pressurized cyl N=16x32 mid eps_theta | 0.0099516 | 0.01 | membrane analytic pR/(Et) |
+| Pressurized cyl N=16x32 mid eps_z | -0.0029855 | -0.003 | membrane analytic -nu*pR/(Et) |
+| Cyl in torsion N=16x32 mid tau (STRESS sxy) | -160.17 | -159.15 | Bredt T/(2*pi*R^2*t) |
+| Cyl in torsion N=16x32 mid gamma (TOSTRAIN exy) | -0.32035 | -0.31831 | Bredt tau/G |
+
+## Stress and strain recovery (nodal output)
+
+`*EL FILE S` / `*EL FILE E` now produce correct nodal stresses and
+strains for both the flat and the warped (curved) UM4 path:
+
+- `resultsmech_um4.f` computes the integration point strains with the
+  SAME strain-displacement matrices as the element stiffness (MITC4+
+  assumed membrane `um4_Bm` + ANS shear `um4_Bs_ANS` on the flat path;
+  covariant kernel `um4w_sub.f` with averaged nodal directors,
+  transformed to the local orthonormal frame at each Gauss point, on
+  the warped path), so the recovered stresses are consistent with the
+  stiffness actually used;
+- `extrapolate_us45.f` / `extrapolateshell_us45.f` now perform a true
+  bilinear 2x2-Gauss-point extrapolation to the corner nodes (with
+  limitation to the Gauss point range) instead of the upstream stub,
+  which stored zeros (this also fixes the US45 element).
+
+Validation (two-column cases in `run.py`): open-ended pressurized
+cylinder (pure membrane, analytic) checks displacement, stress AND
+strain simultaneously - u_r = pR^2/(Et), sigma_theta = pR/t,
+sigma_z = 0, eps_theta = pR/(Et), eps_z = -nu*eps_theta - and the
+torsion cylinder checks tau and gamma against Bredt. The
+pressurized-cylinder deck (with `*EL FILE S,E`) is also part of the
+native `test/` regression suite with a checked-in `.frd.ref`.
 
 ## Mass matrix and modal analysis
 
