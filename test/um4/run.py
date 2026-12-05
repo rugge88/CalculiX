@@ -521,6 +521,61 @@ case("Thick pressurized cylinder mid u_r (UM5)", "cylthick_press_um5.inp",
      5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.10)
 
 
+
+# ---------------- UM6 (continuum shell) regression cases ----------------
+
+# Uniaxial bar pulled to eps = 6% (well into the plastic regime,
+# sigma = 14.5455 at eps = 0.06 with the 10 -> 20 @ 0.1 curve):
+# exact closed-form check of the 3D J2 flow-theory update at ccx
+# level (reaction = sigma * A = 14.5455 * 0.1).
+def tensplast_rfx(workdir):
+    run_deck_cached(workdir, "tensplast_um6.inp")
+    dat = os.path.join(workdir, "tensplast_um6.dat")
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "forces (fx,fy,fz) for set PULL" in line:
+            cur = []
+            blocks.append(cur)
+        elif cur is not None:
+            p = line.split()
+            if len(p) == 4:
+                try:
+                    cur.append(float(p[1]))
+                except ValueError:
+                    pass
+    return sum(blocks[-1])
+
+
+case("Uniaxial bar UM6: RFx at eps=6%",
+     "tensplast_um6.inp",
+     lambda w: tensplast_rfx(w),
+     1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
+
+# Thick pressurized cylinder (B2b): UM6 needs a refined mesh
+# (64 x 16 x 8) because the plain trilinear continuum element
+# membrane-locks on faceted curved geometry (no ANS / incompatible
+# modes in this version). At this resolution it converges into
+# the S8/UM5 shell family.
+case("Thick pressurized cylinder mid u_r (UM6)",
+     "cylthick_press_um6.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um6.inp"),
+     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.15)
+
+# Cook's membrane with the UM6 element: regression lock on the
+# standard-trilinear (Q4-type) value. The plain displacement
+# formulation membrane-locks on this mesh (native C3D8 with
+# incompatible modes gives 22.44, MITC4+ 23.43); the UM6 value
+# matches the standard trilinear behavior.
+case("Cook N=16 tip uy (UM6, trilinear lock)",
+     "cook_um6_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um6_n16.inp"),
+                     cook_tip_node("cook_um6_n16.inp")),
+     8.5327, "regression lock: standard trilinear "
+     "(native C3D8 w/ incompatible modes: 22.44; MITC4+: 23.43)", 0.05)
+
+
+
 def main():
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
