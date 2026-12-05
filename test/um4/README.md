@@ -74,6 +74,17 @@ recommended way to assess accuracy for thin shells.
 Reference formulation: [The MITC4+ shell element and its performance](https://web.mit.edu/kjb/www/Principal_Publications/The_MITC4_plus_shell_element_and_its_performance.pdf),
 Computers & Structures 169 (2016) 57–68.
 
+## Images (displacement and von Mises stress at convergence)
+
+Regenerate with `CCX=/path/to/CalculiX python3 make_images.py` (writes to `img/`):
+
+| case | image |
+|---|---|
+| Cook's membrane problem, N=32 (converged: tip uy = 23.81 vs paper 23.82) | ![Cook](img/cook_um4_n32.png) |
+| Clamped square plate, N=48 (max w = 1.5847e-3 vs Kirchhoff 1.575e-3) | ![Plate](img/plate_um4_n48.png) |
+| Curved cantilever strip, N=32 (tip uy = -2.12 vs ASDShellQ4 -2.39) | ![Strip](img/strip_curved_um4_n32.png) |
+| Clamped cylinder t=0.01, N=32 (max radial u in cross-element window) | ![Cylinder](img/cyl_clamped_um4_n32_t001.png) |
+
 ## Element usage
 
 ```
