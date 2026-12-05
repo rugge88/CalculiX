@@ -110,6 +110,26 @@
 !
       integer indexe,j,k,node
 !
+      integer ibase
+!
+      real*8 coef(4,4),vk,vmin,vmax,dd
+!
+!     bilinear extrapolation of the 2x2 Gauss point values of the
+!     requested thickness level to the 4 corner nodes; the 12
+!     integration points are ordered jjj = k + (ii-1)*4 with the
+!     thickness levels ii=1 (top, t=+1), ii=2 (mid), ii=3 (bottom)
+!
+      data coef/
+     &     0.1339745962155613d0,-0.5d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     -0.5d0,0.1339745962155613d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     0.1339745962155613d0,-0.5d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     -0.5d0,0.1339745962155613d0/
+!
+!
       if(iorienloc.ne.0) then
          write(*,*) '*ERROR in extrapolate_u1'
          write(*,*) '       no local orientation for variables'
@@ -118,20 +138,34 @@
          call exit(201)
       endif
 !
-      if(nfield.eq.6) then
+      if(nfield.eq.6.and.ndim.eq.6) then
+         if(iflag.eq.1) then
+            ibase=1
+         elseif(iflag.eq.0) then
+            ibase=5
+         else
+            ibase=9
+         endif
          indexe=ipkon(i)
-         do j=1,2
+         do j=1,4
             node=kon(indexe+j)
             do k=1,nfield
-               yn(k,node)=yn(k,node)+yi(k,1,i)
-             enddo
-             inum(node)=inum(node)+1
+               vmin=min(yi(k,ibase+1,i),yi(k,ibase+2,i),
+     &              yi(k,ibase+3,i),yi(k,ibase+4,i))
+               vmax=max(yi(k,ibase+1,i),yi(k,ibase+2,i),
+     &              yi(k,ibase+3,i),yi(k,ibase+4,i))
+               dd=coef(j,1)*yi(k,ibase+1,i)+coef(j,2)
+     &              *yi(k,ibase+2,i)+coef(j,3)*yi(k,ibase+3,i)
+     &              +coef(j,4)*yi(k,ibase+4,i)
+               vk=min(max(dd,vmin),vmax)
+               yn(k,node)=yn(k,node)+vk
+            enddo
+            inum(node)=inum(node)+1
          enddo
       else
-         write(*,*) '*ERROR in extrapolate_u1'
-         write(*,*) '       extropolation for element of type u1'
-         write(*,*) '       is only coded for fields with 6'
-         write(*,*) '       entries'
+         write(*,*) '*ERROR in extrapolateshell_us45'
+         write(*,*) '       extrapolation only coded for fields'
+         write(*,*) '       with 6 entries'
          call exit(201)
       endif
 !

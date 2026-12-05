@@ -68,6 +68,20 @@ def disp_block(frd):
                     yield int(m.group(1)), [float(x) for x in nums[:3]]
 
 
+def run_deck_se(workdir, deck):
+    """Run a deck with *EL FILE S,E injected (stress/strain output)."""
+    src = open(os.path.join(DECKS, deck)).read()
+    src = src.replace("*NODE FILE", "*EL FILE\nS,E\n*NODE FILE")
+    name = os.path.splitext(os.path.basename(deck))[0] + "_se"
+    open(os.path.join(workdir, name + ".inp"), "w").write(src)
+    r = subprocess.run([CCX, name], cwd=workdir,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    frd = os.path.join(workdir, name + ".frd")
+    if r.returncode != 0 or not os.path.exists(frd):
+        raise RuntimeError(f"CalculiX failed on {name}")
+    return frd
+
+
 def run_deck(workdir, deck):
     name = os.path.splitext(os.path.basename(deck))[0]
     shutil.copy(deck, os.path.join(workdir, name + ".inp"))
@@ -99,6 +113,37 @@ def max_abs_component(frd, comp):
 
 def max_radial(frd):
     return max(math.hypot(u[0], u[1]) for _, u in disp_block(frd))
+
+
+def frd_block(frd, name, ncomp):
+    """Yield (node_id, [ncomp values]) from a named frd block."""
+    ind = False
+    for line in open(frd):
+        if line.startswith(" -4") and name in line:
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            return
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= ncomp:
+                    yield int(m.group(1)), [float(x) for x in nums[:ncomp]]
+
+
+def deck_nodes(deck):
+    """Node coordinates {id: (x, y, z)} from a deck file."""
+    coords = {}
+    on = False
+    for line in open(os.path.join(DECKS, deck)):
+        if line.startswith("*"):
+            on = line.strip() == "*NODE" or line.startswith("*NODE,")
+            continue
+        if on and line.strip():
+            p = line.split(",")
+            coords[int(p[0])] = tuple(float(x) for x in p[1:4])
+    return coords
 
 
 def cook_tip_node(deck):
@@ -204,6 +249,80 @@ case("Cantilever strip N=32x2 freq mode 1", "freq_strip_um4.inp",
 case("Curved strip N=32x2 freq mode 1", "freq_curved_um4.inp",
      lambda w: first_frequency(run_deck_cached(w, "freq_curved_um4.inp")),
      0.3210, "beam theory (1.875)^2*sqrt(EI/(rho*A*L^4))", 0.02)
+
+# Open-ended pressurized cylinder (warped elements, pure membrane):
+# full analytic check of displacement, stress AND strain away from
+# the clamped-end boundary layer (mid region z in [1,2], decay
+# length sqrt(R*t)=0.1 << 1). Internal pressure p=0.1 applied as
+# consistent nodal loads (exact numerical integration of p*n over the
+# bilinear mid-surface, computed independently of the element code).
+# Analytic: u_r = p R^2/(E t), sigma_theta = p R/t, sigma_z = 0,
+# eps_theta = p R/(E t), eps_z = -nu * eps_theta.
+# The ~0.5% offset is the polygonal (32-segment) circle.
+
+def press_mid_field(workdir, deck, block, idx):
+    coords = deck_nodes(deck)
+    vals = []
+    frd = run_deck_cached(workdir, deck)
+    for n, v in frd_block(frd, block, 6):
+        if n in coords and 1.0 <= coords[n][2] <= 2.0:
+            if block == "DISP":
+                x, y, _ = coords[n]
+                vals.append((v[0] * x + v[1] * y) / math.hypot(x, y))
+            else:
+                vals.append(v[idx])
+    if not vals:
+        raise RuntimeError("no values in mid region")
+    return sum(vals) / len(vals)
+
+
+for label, blk, idx, ref, src in (
+        ("radial u_r", "DISP", 0, 0.01, "pR^2/(Et)"),
+        ("sigma_theta", "STRESS", 0, 10.0, "pR/t"),
+        ("eps_theta", "TOSTRAIN", 0, 0.01, "pR/(Et)"),
+        ("eps_z", "TOSTRAIN", 1, -0.003, "-nu*pR/(Et)")):
+    case(f"Pressurized cyl N=16x32 mid {label}",
+         "cyl_press_um4_n16x32.inp",
+         lambda w, b=blk, i=idx: press_mid_field(
+             w, "cyl_press_um4_n16x32.inp", b, i),
+         ref, f"membrane analytic ({src})", 0.02)
+
+# Closed thin-walled cylinder in torsion: the membrane shear stress
+# and shear strain in the mid region are checked against Bredt
+# (T = 10, R = 1, t = 0.01: tau = T/(2*pi*R^2*t) = 159.15,
+# gamma = tau/G = 0.3183; the ~0.6% offset is the polygonal circle).
+def tors_cyl_mid(workdir, deck, block, idx):
+    coords = deck_nodes(deck)
+    vals = []
+    for n, v in frd_block(run_deck_se(workdir, deck), block, 6):
+        if n in coords and 0.25 <= coords[n][2] <= 0.75:
+            vals.append(v[idx])
+    if not vals:
+        raise RuntimeError("no values in mid region")
+    return sum(vals) / len(vals)
+
+
+def tors_mid_metric(block, idx):
+    def metric(w):
+        return tors_cyl_mid(w, "cyl_torsion_um4_n16x32.inp", block, idx)
+    return metric
+
+
+case("Cyl in torsion N=16x32 mid tau",
+     "cyl_torsion_um4_n16x32.inp",
+     tors_mid_metric("STRESS", 3),
+     -159.15, "Bredt T/(2*pi*R^2*t)", 0.02)
+case("Cyl in torsion N=16x32 mid gamma",
+     "cyl_torsion_um4_n16x32.inp",
+     tors_mid_metric("TOSTRAIN", 3),
+     -0.31831, "Bredt tau/G", 0.02)
+
+# the axial stress vanishes (open tube): boundedness check
+case("Pressurized cyl N=16x32 mid sigma_z",
+     "cyl_press_um4_n16x32.inp",
+     lambda w: press_mid_field(
+         w, "cyl_press_um4_n16x32.inp", "STRESS", 1),
+     0.0, "0 (open ends)", 0.0, lo=0.0, hi=0.05)
 
 # Clamped cylinder, t=0.001 (R/t=1000): documented thin-shell
 # boundary-layer/drilling oscillation (see README). Stability smoke
