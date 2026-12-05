@@ -276,8 +276,10 @@
       offset1=prop(index+9)
       offset2=prop(index+10)
 !
-      nope=2
-      ndof=6
+      nope=ichar(lakonl(8:8))
+      if(nope.le.0) nope=2
+      ndof=ichar(lakonl(7:7))
+      if(ndof.le.0) ndof=6
 !
       if(dabs(xi12).gt.0.d0) then
          write(*,*) '*ERROR in e_c3d_u1: no nonzero cross moment'
@@ -641,6 +643,14 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
                    enddo
                enddo
             enddo
+!
+!           immersed ghost part (user element declared with more
+!           than 2 nodes)
+!
+            if(nope.gt.2) then
+               call e_c3d_u1ghost(co,kon,indexe,lakonl,xl,dl,e1,a,e,un,
+     &              s,sm,stiffness,mass)
+            endif
 !
          endif
 !     
