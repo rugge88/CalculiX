@@ -1,0 +1,608 @@
+#!/usr/bin/env python3
+"""Literature-reproduction test for the UM4 (MITC4+) shell element.
+
+Runs a set of benchmark decks with the CalculiX binary and compares the
+results against published reference values (see README.md for sources).
+Prints a two-column report (this implementation vs literature) and exits
+with status 0 if all checks pass.
+
+Usage:  CCX=/path/to/CalculiX python3 run.py
+"""
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DECKS = os.path.join(HERE, "decks")
+CCX = os.environ.get("CCX", "ccx")
+
+
+def disp_block_full(frd):
+    """Yield (node_id, [u, v, w, rx, ry, rz]) - all 6 components."""
+    ind = False
+    for line in open(frd):
+        if "DISP" in line:
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            return
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= 6:
+                    yield int(m.group(1)), [float(x) for x in nums[:6]]
+
+
+def torsion_tip_twist(frd):
+    """Average rotation about x over the tip edge (nodes 161..165)."""
+    nids = [161, 162, 163, 164, 165]
+    tot, cnt = 0.0, 0
+    for n, u in disp_block_full(frd):
+        if n in nids:
+            tot += u[3]
+            cnt += 1
+    if cnt < 5:
+        raise RuntimeError("tip edge nodes not found")
+    return tot / cnt
+
+
+def disp_block(frd):
+    """Yield (node_id, [u, v, w, rx, ry, rz]) from the first DISP block."""
+    ind = False
+    for line in open(frd):
+        if "DISP" in line:
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            return
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= 3:
+                    yield int(m.group(1)), [float(x) for x in nums[:3]]
+
+
+def run_deck_se(workdir, deck):
+    """Run a deck with *EL FILE S,E injected (stress/strain output)."""
+    src = open(os.path.join(DECKS, deck)).read()
+    src = src.replace("*NODE FILE", "*EL FILE\nS,E\n*NODE FILE")
+    name = os.path.splitext(os.path.basename(deck))[0] + "_se"
+    open(os.path.join(workdir, name + ".inp"), "w").write(src)
+    r = subprocess.run([CCX, name], cwd=workdir,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    frd = os.path.join(workdir, name + ".frd")
+    if r.returncode != 0 or not os.path.exists(frd):
+        raise RuntimeError(f"CalculiX failed on {name}")
+    return frd
+
+
+def run_deck(workdir, deck):
+    name = os.path.splitext(os.path.basename(deck))[0]
+    shutil.copy(deck, os.path.join(workdir, name + ".inp"))
+    r = subprocess.run([CCX, name], cwd=workdir,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    frd = os.path.join(workdir, name + ".frd")
+    if r.returncode != 0 or not os.path.exists(frd):
+        raise RuntimeError(f"CalculiX failed on {name}")
+    return frd
+
+
+def tip_uy(frd, nid):
+    for n, u in disp_block(frd):
+        if n == nid:
+            return u[1]
+    raise RuntimeError(f"node {nid} not found")
+
+
+def tip_uz(frd, nid):
+    for n, u in disp_block(frd):
+        if n == nid:
+            return u[2]
+    raise RuntimeError(f"node {nid} not found")
+
+
+def max_abs_component(frd, comp):
+    return max(abs(u[comp]) for _, u in disp_block(frd))
+
+
+def max_radial(frd):
+    return max(math.hypot(u[0], u[1]) for _, u in disp_block(frd))
+
+
+def frd_block(frd, name, ncomp):
+    """Yield (node_id, [ncomp values]) from a named frd block."""
+    ind = False
+    for line in open(frd):
+        if line.startswith(" -4") and name in line:
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            return
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= ncomp:
+                    yield int(m.group(1)), [float(x) for x in nums[:ncomp]]
+
+
+def deck_nodes(deck):
+    """Node coordinates {id: (x, y, z)} from a deck file."""
+    coords = {}
+    on = False
+    for line in open(os.path.join(DECKS, deck)):
+        if line.startswith("*"):
+            on = line.strip() == "*NODE" or line.startswith("*NODE,")
+            continue
+        if on and line.strip():
+            p = line.split(",")
+            coords[int(p[0])] = tuple(float(x) for x in p[1:4])
+    return coords
+
+
+def cook_tip_node(deck):
+    inp = open(os.path.join(DECKS, deck)).read()
+    loads = re.findall(r"(\d+), 2, (0\.\d+)", inp)
+    target = max(float(v) for _, v in loads)
+    nids = sorted(int(n) for n, v in loads if float(v) == target)
+    return nids[len(nids) // 2]
+
+
+# ---------------------------------------------------------------- references
+# two-column cases: (label, metric, reference value, reference source, tol)
+CASES = []
+
+
+def case(label, deck, metric, ref, src, tol, lo=None, hi=None):
+    CASES.append(dict(label=label, deck=deck, metric=metric, ref=ref,
+                      src=src, tol=tol, lo=lo, hi=hi))
+
+
+# Cook's membrane problem, tip vertical displacement, vs Table 1 of
+# Ko, Lee & Bathe (2016), MITC4+ row.
+COOK_REF = {2: 11.7291, 4: 18.2662, 8: 22.0751, 16: 23.4301, 32: 23.8176}
+for n, ref in COOK_REF.items():
+    deck = f"cook_um4_n{n}.inp"
+    case(f"Cook N={n} tip uy", deck,
+         lambda w, d=deck: tip_uy(run_deck_cached(w, d), cook_tip_node(d)),
+         ref, "Ko/Lee/Bathe 2016, Table 1 (MITC4+)", 0.05)
+
+# Clamped square plate, central deflection, 8x8 mesh, vs the converged
+# UM4 value (validated against the Kirchhoff solution 1.575e-3).
+case("Clamped plate N=8 max w", "plate_um4_n8.inp",
+     lambda w: max_abs_component(run_deck_cached(w, "plate_um4_n8.inp"), 2),
+     1.58018e-3, "Kirchhoff analytic 1.575e-3 (t/L=0.01)", 0.02)
+
+# Straight cantilever strip (flat elements), tip deflection vs beam theory
+# PL^3/(3EI) = -15.503 (E=1000, P=1e-4, L=pi/2*R).
+case("Straight strip N=32 tip uz", "strip_straight_um4_n32.inp",
+     lambda w: tip_uz(run_deck_cached(w, "strip_straight_um4_n32.inp"), 66),
+     -15.503, "beam theory PL^3/(3EI)", 0.01)
+
+# Curved (quarter-circle) cantilever strip, out-of-plane tip load: mixed
+# membrane-bending problem. Reference = converged ASDShellQ4 (OpenSees),
+# N=64 mesh: -2.3866. US45 (flat-projection) at N=32 is -0.63, i.e. it
+# locks on curved geometry.
+case("Curved strip N=32 tip uy", "strip_curved_um4_n32.inp",
+     lambda w: tip_uy(run_deck_cached(w, "strip_curved_um4_n32.inp"), 66),
+     -2.3866, "ASDShellQ4 (OpenSees) N=64 converged", 0.15)
+
+# Cantilever strip in torsion (St. Venant): tip twist about the beam
+# axis vs ML/(GJ) with J = (1/3)b*t^3*(1-0.63*t/b) for a rectangular
+# section b x t. The 6% offset vs the simple formula is the end effect
+# (torque applied at one end only, clamped end restrains warping);
+# UM4 and US45 agree to 4 decimals.
+case("Torsion strip N=32x4 tip twist", "torsion_um4_n32x4.inp",
+     lambda w: torsion_tip_twist(run_deck_cached(w, "torsion_um4_n32x4.inp")),
+     0.60153, "ML/(GJ) = 0.640 (St. Venant; end effects ~6%)", 0.05)
+
+# Thin-walled circular tube in torsion (closed cylinder, R=1, L=1,
+# t=0.01): pure membrane shear flow on a curved surface. Theory for a
+# thin closed tube: J = 2*pi*R^3*t, tip twist = T*L/(G*J) = 0.3183 rad.
+# The remaining ~1% is the polygonal approximation of the circle.
+# Note: the displacement-membrane control element UM4C diverges on
+# this curved membrane-dominated problem (25 rad at N=32) - experimental
+# confirmation of why the MITC4+ assumed membrane is needed.
+def cyl_torsion_tip_twist(frd):
+    """Average rotation about z over the tip ring (nodes 513..544)."""
+    nids = set(range(513, 545))
+    tot, cnt = 0.0, 0
+    for n, u in disp_block_full(frd):
+        if n in nids:
+            tot += u[5]
+            cnt += 1
+    if cnt < 32:
+        raise RuntimeError("tip ring nodes not found")
+    return tot / cnt
+
+
+case("Cyl in torsion N=16x32 tip twist", "cyl_torsion_um4_n16x32.inp",
+     lambda w: cyl_torsion_tip_twist(
+         run_deck_cached(w, "cyl_torsion_um4_n16x32.inp")),
+     0.31831, "TL/(GJ), J=2*pi*R^3*t (Bredt)", 0.03)
+
+# Clamped cylinder, regular mesh, moderate thickness t=0.01: the
+# radial displacement is reproduced consistently by UM4, UM4C, US45 and
+# S8 within a factor <~1.5; check UM4 against the cross-element window.
+case("Clamped cyl t=0.01 max radial u", "cyl_clamped_um4_n16_t001.inp",
+     lambda w: max_radial(run_deck_cached(w, "cyl_clamped_um4_n16_t001.inp")),
+     1.20e-2, "cross-element window (UM4/UM4C/US45/S8)", 0.5)
+
+# Cantilever strip, modal analysis (*FREQUENCY), flat mesh: this
+# exercises the flat-path consistent mass matrix (us4_M). Beam
+# theory: omega_1 = (1.875)^2*sqrt(EI/(rho*A*L^4)) = 0.3210 rad/s
+# (E=1000, t=0.01, h=0.1, rho=1, L=1).
+case("Cantilever strip N=32x2 freq mode 1", "freq_strip_um4.inp",
+     lambda w: first_frequency(run_deck_cached(w, "freq_strip_um4.inp")),
+     0.3210, "beam theory (1.875)^2*sqrt(EI/(rho*A*L^4))", 0.02)
+
+# Shallow-arc cantilever strip (warped mesh, covariant path): this
+# exercises the consistent covariant mass matrix um4w_mass. Same
+# beam-theory reference (arc length L=1, small curvature correction
+# below the 2% tolerance).
+case("Curved strip N=32x2 freq mode 1", "freq_curved_um4.inp",
+     lambda w: first_frequency(run_deck_cached(w, "freq_curved_um4.inp")),
+     0.3210, "beam theory (1.875)^2*sqrt(EI/(rho*A*L^4))", 0.02)
+
+# Open-ended pressurized cylinder (warped elements, pure membrane):
+# full analytic check of displacement, stress AND strain away from
+# the clamped-end boundary layer (mid region z in [1,2], decay
+# length sqrt(R*t)=0.1 << 1). Internal pressure p=0.1 applied as
+# consistent nodal loads (exact numerical integration of p*n over the
+# bilinear mid-surface, computed independently of the element code).
+# Analytic: u_r = p R^2/(E t), sigma_theta = p R/t, sigma_z = 0,
+# eps_theta = p R/(E t), eps_z = -nu * eps_theta.
+# The ~0.5% offset is the polygonal (32-segment) circle.
+
+def press_mid_field(workdir, deck, block, idx):
+    coords = deck_nodes(deck)
+    vals = []
+    frd = run_deck_cached(workdir, deck)
+    for n, v in frd_block(frd, block, 6):
+        if n in coords and 1.0 <= coords[n][2] <= 2.0:
+            if block == "DISP":
+                x, y, _ = coords[n]
+                vals.append((v[0] * x + v[1] * y) / math.hypot(x, y))
+            else:
+                vals.append(v[idx])
+    if not vals:
+        raise RuntimeError("no values in mid region")
+    return sum(vals) / len(vals)
+
+
+for label, blk, idx, ref, src in (
+        ("radial u_r", "DISP", 0, 0.01, "pR^2/(Et)"),
+        ("sigma_theta", "STRESS", 0, 10.0, "pR/t"),
+        ("eps_theta", "TOSTRAIN", 0, 0.01, "pR/(Et)"),
+        ("eps_z", "TOSTRAIN", 1, -0.003, "-nu*pR/(Et)")):
+    case(f"Pressurized cyl N=16x32 mid {label}",
+         "cyl_press_um4_n16x32.inp",
+         lambda w, b=blk, i=idx: press_mid_field(
+             w, "cyl_press_um4_n16x32.inp", b, i),
+         ref, f"membrane analytic ({src})", 0.02)
+
+# Closed thin-walled cylinder in torsion: the membrane shear stress
+# and shear strain in the mid region are checked against Bredt
+# (T = 10, R = 1, t = 0.01: tau = T/(2*pi*R^2*t) = 159.15,
+# gamma = tau/G = 0.3183; the ~0.6% offset is the polygonal circle).
+def tors_cyl_mid(workdir, deck, block, idx):
+    coords = deck_nodes(deck)
+    vals = []
+    for n, v in frd_block(run_deck_se(workdir, deck), block, 6):
+        if n in coords and 0.25 <= coords[n][2] <= 0.75:
+            vals.append(v[idx])
+    if not vals:
+        raise RuntimeError("no values in mid region")
+    return sum(vals) / len(vals)
+
+
+def tors_mid_metric(block, idx):
+    def metric(w):
+        return tors_cyl_mid(w, "cyl_torsion_um4_n16x32.inp", block, idx)
+    return metric
+
+
+case("Cyl in torsion N=16x32 mid tau",
+     "cyl_torsion_um4_n16x32.inp",
+     tors_mid_metric("STRESS", 3),
+     -159.15, "Bredt T/(2*pi*R^2*t)", 0.02)
+case("Cyl in torsion N=16x32 mid gamma",
+     "cyl_torsion_um4_n16x32.inp",
+     tors_mid_metric("TOSTRAIN", 3),
+     -0.31831, "Bredt tau/G", 0.02)
+
+# the axial stress vanishes (open tube): boundedness check
+case("Pressurized cyl N=16x32 mid sigma_z",
+     "cyl_press_um4_n16x32.inp",
+     lambda w: press_mid_field(
+         w, "cyl_press_um4_n16x32.inp", "STRESS", 1),
+     0.0, "0 (open ends)", 0.0, lo=0.0, hi=0.05)
+
+# Clamped cylinder, t=0.001 (R/t=1000): documented thin-shell
+# boundary-layer/drilling oscillation (see README). Stability smoke
+# check only: the pointwise maximum must stay bounded.
+case("Clamped cyl t=0.001 max radial u (bounded)",
+     "cyl_clamped_um4_n16_t0001.inp",
+     lambda w: max_radial(run_deck_cached(w, "cyl_clamped_um4_n16_t0001.inp")),
+     0.33, "ASDShellQ4 N=16 (same oscillation, 0.91)", 0.0,
+     lo=0.05, hi=1.5)
+
+# Cross-element check UM4 vs native S8 (expanded C3D20, 3D J2 flow
+# plasticity): thin cantilever strip in plastic bending with
+# linear hardening (sigma_y = 10, H = 100), tip delta = -1.5 (far
+# beyond the elastic limit delta_y ~ 0.667). Mechanically
+# equivalent for thin shells: both reduce to the same layered
+# plane-stress sections. Metric: mid-span deflection at x = L/2
+# (tip is prescribed, so the interior solution carries the
+# information); the two formulations must agree within 10%.
+def mid_uz_at(workdir, deck, xfrac, is8):
+    frd = run_deck_cached(workdir, deck)
+    blocks = []
+    ind = False
+    out = None
+    for line in open(frd):
+        if "DISP" in line and line.startswith(" -4"):
+            if out is not None:
+                blocks.append(out)
+            out = {}
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            ind = False
+            continue
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+            out[int(m.group(1))] = [float(x) for x in nums[:3]]
+    if out:
+        blocks.append(out)
+    d = blocks[-1]
+    coords = deck_nodes(deck)
+    L = max(c[0] for c in coords.values())
+    nid = min(coords, key=lambda k: abs(coords[k][0] - xfrac * L)
+              + abs(coords[k][1]))
+    if is8:
+        nid = len(coords) + 1 + 3 * (nid - 1) + 1
+    return d[nid][2]
+
+
+def bend_cross_ratio(workdir):
+    u = mid_uz_at(workdir, "bendpl_um4_n32x4.inp", 0.5, False)
+    s = mid_uz_at(workdir, "bendpl_s8_n32x4.inp", 0.5, True)
+    return s / u
+
+
+case("Plastic bending thin: S8/UM4 mid-span uz ratio",
+     "bendpl_um4_n32x4.inp",
+     lambda w: bend_cross_ratio(w),
+     1.0, "native S8 (3D J2), same deck, L/t = 100", 0.0,
+     lo=0.90, hi=1.10)
+
+
+def first_frequency(frd):
+    """First eigenfrequency (rad/time) from the .dat next to the .frd."""
+    dat = os.path.splitext(frd)[0] + ".dat"
+    for line in open(dat):
+        m = re.match(r"\s+1\s+\S+\s+(\S+)", line)
+        if m:
+            return float(m.group(1))
+    raise RuntimeError("no eigenvalues in " + dat)
+
+
+_cache = {}
+
+
+def run_deck_cached(workdir, deck):
+    key = (workdir, deck)
+    if key not in _cache:
+        _cache[key] = run_deck(workdir, os.path.join(DECKS, deck))
+    return _cache[key]
+
+
+
+# Warped (covariant-path) plasticity vs analytic: the pressurized-
+# cylinder deck run through the *plastic code path* (layered tangent
+# um4pl_Kw + layered internal force um4pl_fintg_warped, all layers
+# elastic because sigma_y = 1e10). The path must reproduce the same
+# membrane analytic values as the elastic covariant path.
+for label, blk, idx, ref, src, tol in (
+        ("radial u_r", "DISP", 0, 0.01, "pR^2/(Et)", 0.02),
+        ("sigma_theta", "STRESS", 0, 10.0, "pR/t", 0.02),
+        ("eps_theta", "TOSTRAIN", 0, 0.01, "pR/(Et)", 0.02)):
+    case(f"Pressurized cyl (elpl path) N=16x32 mid {label}",
+         "cyl_press_elpl_um4_n16x32.inp",
+         lambda w, b=blk, i=idx: press_mid_field(
+             w, "cyl_press_elpl_um4_n16x32.inp", b, i),
+         ref, f"membrane analytic ({src}), plastic path", tol)
+
+
+# Elastoplastic cantilever strip (flat, displacement control): the
+# tip is pushed far beyond the elastic limit (delta = -1.5, elastic
+# yield at delta ~ 0.667), so a plastic hinge forms at the clamp and
+# the tip reaction force must plateau at the plastic limit load
+# P = Mp/L = sigma_y * b * t^2 / (4 L) = 2.5e-05
+# (sigma_y = 10, b = 0.1, t = 0.01, L = 1, perfect plasticity).
+# The layered (5-point Simpson) section gives ~4% overshoot.
+def plast_tip_force(workdir, deck):
+    name = os.path.splitext(os.path.basename(deck))[0]
+    run_deck_cached(workdir, deck)
+    dat = os.path.join(workdir, name + ".dat")
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "forces (fx,fy,fz) for set TIP" in line:
+            cur = []
+            blocks.append(cur)
+        elif cur is not None and line.strip() and not line.startswith(" "):
+            pass
+        elif cur is not None:
+            p = line.split()
+            if len(p) == 4:
+                try:
+                    cur.append([float(x) for x in p[1:]])
+                except ValueError:
+                    pass
+    if not blocks or not blocks[-1]:
+        raise RuntimeError("no TIP reaction block found")
+    return sum(v[2] for v in blocks[-1])
+
+
+case("Plastic strip N=32x4 tip force plateau",
+     "strip_plast_um4_n32x4.inp",
+     lambda w: plast_tip_force(w, "strip_plast_um4_n32x4.inp"),
+     -2.5e-05, "plastic limit Mp/L = sigma_y*b*t^2/(4L)", 0.10)
+
+
+# ---------------- UM5 (flow theory) regression cases ----------------
+
+# Cook's membrane with the UM5 element (flow-theory path, elastic
+# regime: *PLASTIC present with a high yield stress)
+case("Cook N=16 tip uy (UM5)", "cook_um5_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um5_n16.inp"),
+                     cook_tip_node("cook_um5_n16.inp")),
+     23.4301, "Ko/Lee/Bathe 2016, Table 1 (MITC4+)", 0.02)
+
+# Straight cantilever with the UM5 element (elastic regime):
+# beam theory hand calculation PL^3/(3EI)
+case("Straight strip N=32 tip uz (UM5)", "strip_straight_um5_n32.inp",
+     lambda w: tip_uz(run_deck_cached(w, "strip_straight_um5_n32.inp"),
+                      66),
+     -15.503, "beam theory PL^3/(3EI)", 0.02)
+
+# Plastic limit load (beam-type hand calculation) with the
+# flow-theory element
+case("Plastic strip N=32x4 tip force plateau (UM5)",
+     "strip_plast_um5_n32x4.inp",
+     lambda w: plast_tip_force(w, "strip_plast_um5_n32x4.inp"),
+     -2.5e-05, "plastic limit Mp/L = sigma_y*b*t^2/(4L)", 0.15)
+
+# Plastic bending L/t = 100: UM5 vs the native S8 shell
+case("Plastic bending thin: S8/UM5 mid-span uz ratio",
+     "bendpl_um5_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_um5_n32x4.inp", 0.5, False)
+     and mid_uz_at(w, "bendpl_s8_n32x4.inp", 0.5, True)
+     / mid_uz_at(w, "bendpl_um5_n32x4.inp", 0.5, False),
+     1.0, "native S8 (3D J2), same deck, L/t = 100", 0.0,
+     lo=0.90, hi=1.10)
+
+
+def cylthick_ur(w, deck):
+    """Mean |u_r| of the MIDR ring at the last increment (dat file)."""
+    import re
+    frd = run_deck_cached(w, deck)
+    dat = os.path.splitext(frd)[0] + ".dat"
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "displacements" in line and "MIDR" in line:
+            cur = []
+            blocks.append(cur)
+            continue
+        m = re.match(r"\s*(\d+)\s+([-+\dE.]+)\s+([-+\dE.]+)\s+"
+                     "([-+\dE.]+)", line)
+        if m and cur is not None:
+            cur.append((float(m.group(2)), float(m.group(3))))
+    import math
+    last = blocks[-1]
+    urs = [math.hypot(a, b) for a, b in last]
+    return sum(urs) / len(urs)
+
+
+# Thick pressurized cylinder (B2b acceptance): UM5 must converge
+# to the S8 family (UM4 diverges at the plastic onset)
+case("Thick pressurized cylinder mid u_r (UM5)", "cylthick_press_um5.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um5.inp"),
+     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.10)
+
+
+
+# ---------------- UM6 (continuum shell) regression cases ----------------
+
+# Uniaxial bar pulled to eps = 6% (well into the plastic regime,
+# sigma = 14.5455 at eps = 0.06 with the 10 -> 20 @ 0.1 curve):
+# exact closed-form check of the 3D J2 flow-theory update at ccx
+# level (reaction = sigma * A = 14.5455 * 0.1).
+def tensplast_rfx(workdir):
+    run_deck_cached(workdir, "tensplast_um6.inp")
+    dat = os.path.join(workdir, "tensplast_um6.dat")
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "forces (fx,fy,fz) for set PULL" in line:
+            cur = []
+            blocks.append(cur)
+        elif cur is not None:
+            p = line.split()
+            if len(p) == 4:
+                try:
+                    cur.append(float(p[1]))
+                except ValueError:
+                    pass
+    return sum(blocks[-1])
+
+
+case("Uniaxial bar UM6: RFx at eps=6%",
+     "tensplast_um6.inp",
+     lambda w: tensplast_rfx(w),
+     1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
+
+# Thick pressurized cylinder (B2b): UM6 needs a refined mesh
+# (64 x 16 x 8) because the plain trilinear continuum element
+# membrane-locks on faceted curved geometry (no ANS / incompatible
+# modes in this version). At this resolution it converges into
+# the S8/UM5 shell family.
+case("Thick pressurized cylinder mid u_r (UM6)",
+     "cylthick_press_um6.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um6.inp"),
+     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.15)
+
+# Cook's membrane with the UM6 element: regression lock on the
+# standard-trilinear (Q4-type) value. The plain displacement
+# formulation membrane-locks on this mesh (native C3D8 with
+# incompatible modes gives 22.44, MITC4+ 23.43); the UM6 value
+# matches the standard trilinear behavior.
+case("Cook N=16 tip uy (UM6, trilinear lock)",
+     "cook_um6_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um6_n16.inp"),
+                     cook_tip_node("cook_um6_n16.inp")),
+     8.5327, "regression lock: standard trilinear "
+     "(native C3D8 w/ incompatible modes: 22.44; MITC4+: 23.43)", 0.05)
+
+
+
+def main():
+    failed = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        print(f"{'case':44s} {'UM4':>14s} {'reference':>14s} {'source':36s}")
+        print("-" * 116)
+        for c in CASES:
+            try:
+                val = c["metric"](tmp)
+            except Exception as e:
+                print(f"{c['label']:44s} ERROR: {e}")
+                failed += 1
+                continue
+            if c["lo"] is not None:
+                ok = c["lo"] <= abs(val) <= c["hi"]
+            else:
+                ok = abs(val - c["ref"]) <= c["tol"] * abs(c["ref"])
+            status = "PASS" if ok else "FAIL"
+            failed += 0 if ok else 1
+            print(f"{c['label']:44s} {val:14.5g} {c['ref']:14.5g} "
+                  f"{c['src']:36s} {status}")
+    print("-" * 116)
+    if failed:
+        print(f"{failed} case(s) FAILED")
+        return 1
+    print("all cases passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,277 @@
+# UM4/UM4C implementation conventions
+
+Working notes for anyone touching the UM4 (MITC4+) shell element code
+(`src/um4_sub.f`, `src/um4w_sub.f`, `src/um4pl_sub.f`, `src/e_c3d_um4.f`,
+`src/resultsmech_um4.f`). Every item below is a convention that was
+misread at least once during development and caused a real bug; check
+this list before changing dof orders, material arrays or B matrices.
+
+## 1. Fixed-form Fortran constraints
+
+- Source is fixed-form: code must stay left of **column 72**. Silent
+  truncation beyond col. 72 produces valid-looking but wrong code.
+- Fortran is **case-insensitive**: `Tm/tm`, `k/K`, `m/M`, `e/E`
+  collide. Never introduce a local whose name differs only in case
+  from another local in the same routine.
+- Assumed-size dummy arrays only allow `*` in the **last** dimension,
+  e.g. `plicon(0:2*npmat_,ntmat_,*)` is legal, `plicon(*,ntmat_,*)`
+  is not.
+
+## 2. CalculiX material data layout
+
+- `elcon(0:ncmat_,ntmat_,*)`: `elcon(1,1,imat)` = E,
+  `elcon(2,1,imat)` = nu, first temperature level.
+- `*PLASTIC` changes `nelcon(1,imat)` from 2 to **-51** and switches
+  ccx to the nonlinear driver (`iperturb(1)=3`).
+- The hardening curve in `plicon` stores **sigma FIRST**:
+  `plicon(2*j-1,1,imat)` = sigma_y, `plicon(2*j,1,imat)` = eps_pl;
+  `nplicon(1,imat)` = number of points. (Reading it as (eps_pl,
+  sigma) silently produces a wrong yield surface.)
+- `npmat_ <= 0` means NO `*PLASTIC` anywhere in the model:
+  `plicon`/`nplicon` are **dummy arrays** and must not be touched
+  (see the `npmat_` guard in `um4pl_active`).
+- `nplicon` must be declared `(0:ntmat_,*)`.
+
+## 3. The `xstiff` data flow (why `elconloc` matters)
+
+`e_c3d_um4` does NOT use the `stiff` computed by its own
+`materialdata_me` calls: it reads the modulus back from
+`e = xstiff(1,jjj,1)`, which is written by `resultsmech_um4` through
+`linel` (`xstiff(m1,ii,i)=stiff(m1)`, slots ii=1..3). Consequence:
+in `resultsmech_um4`, every path that skips
+`us3_materialdata_me` MUST still fill `elconloc(1)=E`,
+`elconloc(2)=nu` before `call linel(...)`, otherwise `linel`
+produces a garbage stiffness, `xstiff` gets corrupted and the next
+Newton iteration assembles a **singular** matrix (spooles dies with
+rc=255 right after "Factoring the system of equations").
+
+## 4. Degree-of-freedom layouts (the most dangerous area)
+
+There are THREE different 24-dof layouts in play:
+
+1. **Global interleaved** (per node `[u(3), rot(3)]`, global
+   components): `ueg`, `vold`, `v`, the solver vector, and the whole
+   warped/covariant path. `ueg(j+(k-1)*6) = v(j,k)`.
+2. **Local interleaved** (per node `[u(3), rot(3)]`, element frame):
+   the flat B matrices `um4_Bm`, `us4_Bbi`, `um4_Bs_ANS` and the
+   stiffnesses built from them (`um4_Km`, `us4_Kb`, `um4_Ks`,
+   `um4pl_Kf`, `um4pl_fintg_flat`). A local vector must be filled as
+
+   ```
+   ush(6*(k-1)+j)     = tm(j,1..3) . v(1..3,k)   ! local translation
+   ush(6*(k-1)+3+j)   = tm(j,1..3) . v(4..6,k)   ! local rotation
+   ```
+
+   NOT as `[u(12), rot(12)]` blocks. (A blocked fill passes the
+   compiler, keeps displacements exact - the e_c3d stiffness chain is
+   interleaved - and silently corrupts all flat stress recovery.)
+3. **Local shell `[u(12), rot(12)]`**: nothing uses it any more; it
+   is listed here only because it was the historical bug.
+
+The flat path converts between (1) and (2) with the 24x24 rotation
+`tmg` (`us4_csys`): `K_global = tmg^T K_local tmg` and
+`f_global = tmg^T f_local`. The warped path works directly in (1).
+
+## 5. Strain conventions
+
+- Local membrane/bending strains are **engineering** components
+  `(e_xx, e_yy, 2*e_xy)`; the covariant-to-cartesian conversion
+  matrices (`Tm` in `um4pl_sub.f`/`um4_sub.f`) carry the factors of 2
+  in the shear row/column. Do not halve or double them again.
+- Warped path: covariant strains of the midsurface plus
+  `t*Eb1 + t^2*Eb2` curvature terms (layer coordinate
+  `t in [-1,1]`, thickness `h`), converted to the local orthonormal
+  frame at each Gauss point.
+
+## 6. Gauss points and thickness layers
+
+- Flat recovery (`resultsmech_um4`): 12 integration points =
+  4 in-plane (2x2, +/- 1/sqrt(3)) x 3 through-thickness
+  (`gpthick`, t = +h/2, 0, -h/2 in `ii = 1,2,3`); in-plane GP index
+  `k`, global index `k + (ii-1)*4`.
+- Elastoplastic layers: **5-point Simpson** (t = -1, -0.5, 0, +0.5,
+  +1, weights 1/6, 4/6, 2/6, 4/6, 1/6).
+- The nodal `.frd` extrapolation (`extrapolate_us45`) uses the
+  **mid-thickness** GPs 5..8 of the 12-point scheme with a bilinear
+  extrapolation (coefficient matrix with a = (1+sqrt(3)/2)/2,
+  b = (1+2*sqrt(3))/... see source), clamped to the GP range.
+
+## 7. Stored stress/strain component order
+
+`stx(1..6)` / `eme(1..6)` / `eei(1..6)` per integration point hold
+local shell components
+`(s_xx, s_yy, 0, s_xy, tau_1, tau_2)` and
+`(e_xx, e_yy, 0, g_xy, g_1, g_2)` (membrane then transverse shear);
+the `.frd` writer maps them onto the (SXX, SYY, SZZ, SXY, SYZ, SZX)
+nodal records. The zero is the through-thickness normal component.
+
+## 8. Drilling (normal rotation) regularization
+
+- Flat path: penalty `kdmax*1e-4` added at the four drilling dofs
+  `6, 12, 18, 24` of the **local interleaved** vector, where
+  `kdmax = max |diag(K)|` of the assembled shell stiffness.
+- Warped path: projector along the nodal directors,
+  `K += kdmax*1e-2 * Vn(i,:) Vn(i,:)^T` on the rotation block of
+  each node.
+- Both are pure numerical regularization; they carry no physics and
+  must be included in BOTH the tangent and the internal-force
+  routine of a given path, otherwise Newton does not converge.
+
+## 9. Internal forces in nonlinear paths
+
+For a nonlinear material the nodal force vector MUST be the true
+stress integral `f = sum_gp sum_layers w B^T sigma` (see
+`um4pl_fintg_flat`, `um4pl_fintg_warped`). It is NOT `K_t * u`:
+tangent times displacement is a different (wrong) functional as soon
+as any layer yields. The elastic paths may use `K*u` only because
+there tangent and secant coincide. The plasticity formulation is
+total-strain (Hencky) J2: exact for monotonic proportional loading,
+no unloading/cyclic response (user elements carry no `xstate`).
+
+**Tangent choice in `um4pl_eps` (important)**: the returned tangent
+is the *incremental*-theory consistent tangent evaluated at the
+returned stress, `Ct = Ce - (Ce n)(n^T Ce)/(n^T Ce n + H')`, used
+as a quasi-Newton tangent for the total-strain functional. Do NOT
+replace it with the exact deformation-theory derivative
+(`dsig/deps = c*Ce + (Ce eps) dc/deps`): that tangent is exact but
+loses positive definiteness - with perfect plasticity it is
+singular in the flow direction and Newton diverges (verified: the
+plastic-hinge strip stops converging). The equilibrium is governed
+by the exact B^T sigma internal force, so the converged results
+are independent of the (robust) tangent choice.
+
+## 10. Element definition in the input deck
+
+```
+*USER ELEMENT, TYPE=UM4, NODES=4, MAXDOF=6, INTEGRATIONPOINTS=12
+*USER SECTION, ELSET=..., MATERIAL=..., CONSTANTS=1
+<thickness>
+```
+
+`UM4` = MITC4+ assumed membrane strain; `UM4C` = displacement
+membrane control variant (`mitcmem = .false.`, `lakonl(4:4)='C'`).
+Thickness is `prop(ielprop+1)`.
+
+## 11. UM5 state layout (incremental flow theory)
+
+UM5 shares every convention of sections 1-10 (dof ordering,
+reduced Voigt with engineering shear, gp/layer quadrature,
+output mapping) and differs ONLY in the constitutive update and
+in carrying a per-point history state:
+
+- **Storage**: the native ccx arrays `xstate/xstateini`
+  (`xstate(nstate_, mi(1), ne)`), sized by the deck:
+  `*USER ELEMENT, TYPE=UM5, ..., INTEGRATIONPOINTS=20` ( ->
+  `mi(1) = 20`, `src/allocation.f`) and `*DEPVAR 4` on the
+  material ( -> `nstate_ = 4`). The layout inside is
+  `xstate(comp, kk, ne)` with comp = 1..4 =
+  `(epl1, epl2, gam12pl, epleff)` and tuple
+  `kk = (gp-1)*5 + layer`.
+- **gp order** (internal, both flat and warped paths):
+  `kgp = (ii-1)*2 + jj` over `do ii=1,2 / do jj=1,2` at
+  coordinates `(gp(ii), gp(jj))`. The frd output order differs
+  for warped elements: out gp k -> internal `kmap=(1,3,4,2)`;
+  thickness output levels t = +1, 0, -1 -> Simpson layers
+  `lmap=(5,3,1)`. Flat output uses identity gp mapping with the
+  same `lmap`.
+- **Read/write discipline**: `e_c3d_um4` (stiffness) reads
+  `xstateini` ONLY; `resultsmech_um4` with `calcul_fn=1` reads
+  `xstateini` and writes the converged `xstate`; the stress
+  output loop reads `xstate` and must pass a DUMMY state to the
+  constitutive update (never write there). The increment commit
+  `xstate -> xstateini` is done by ccx itself
+  (`nonlingeo.c`); the element never commits or rolls back.
+- **Constitutive update** (`um4pl_flow_eps`): backward-Euler
+  closest-point projection, Newton on `(sig(1:3), lam)` with the
+  analytic Hessian of q and line search; consistent tangent
+  `Ct = R - (R m)(m R)/(m R m + H')` with
+  `R = (Ce^{-1} + lam*dm/dsig)^{-1}`. Do NOT use the frozen-
+  direction textbook tangent for large lam (it is not the
+  derivative of the BE map); do NOT bisect at fixed trial
+  direction (no root for hoop-like states).
+- **Branch gating**: the total-strain elastoplastic stiffness
+  branch in `e_c3d_um4` must stay gated on
+  `lakonl(2:3).eq.'M4'`: without the gate, UM5 elements get
+  the UM4 stiffness while `resultsmech_um4` computes flow-
+  theory internal forces (K/F mismatch -> Newton two-cycle at
+  first yield).
+
+## 12. UM6 state layout (continuum shell, flow theory)
+
+- **Element**: 8-node trilinear hex, 3 translational dofs per node
+  (24 dofs). Deck: `*USER ELEMENT,TYPE=UM6,NODES=8,MAXDOF=3,
+  INTEGRATIONPOINTS=20`; material needs `*DEPVAR 7`.
+- **Quadrature**: 2x2 in-plane Gauss x 5 Simpson layers at
+  `zeta = -1,-0.5,0,+0.5,+1` (weights `1/6,4/6,2/6,4/6,1/6`),
+  tuple `kk = (gp-1)*5 + layer`, `gp = (ii-1)*2 + jj`
+  (same discipline as UM4/UM5).
+- **State** (7 doubles per point, `*DEPVAR 7`):
+  `(epl11,epl22,epl33,gpl12,gpl23,gpl13,epleff)` with
+  ENGINEERING shear (like the strain vector). Read/write
+  discipline identical to UM5: `e_c3d_um6` (stiffness) reads
+  `xstateini` only; `resultsmech_um6` with `calcul_fn=1` reads
+  `xstateini`, writes `xstate`; ccx commits.
+- **Anti-locking**: NONE in v1. A mean-dilatation B-bar
+  (volumetric rows replaced by the detJ-weighted element mean)
+  was implemented and verified element-exactly, but REMOVED
+  before release: it degrades the Newton convergence of the
+  layered plastic update at the elastic-plastic front (the B2b
+  cylinder stalls at ~3/4 of the full load with it, converges
+  without it) and changes the elastic response by < 0.5% at
+  nu = 0.3. There is no ANS either: the plain trilinear
+  MEMBRANE-LOCKS on faceted curved geometry (elastic B2b at
+  32x8x4 is ~5x stiff; it converges to the S8 family at
+  64x16x8) and SHEAR-LOCKS in bending. UM6 v1 is a thick-shell
+  /continuum element for meshes with adequate resolution;
+  ANS + incompatible modes (EAS) is the natural next step.
+- **Constitutive update** (`um6_flow_eps`): 3D J2 backward
+  Euler, radial return (exact closed form per hardening
+  segment). Exact consistent tangent
+  `Ct = Ce - lam*Ce*(dm/dsig)*Ce - (Ce m)(m^T Ce)/(m^T Ce m + H')`
+  with `dm/dsig = hh/(2q) - m m^T/q`,
+  `hh = d2f = [[2,-1,-1],[-1,2,-1],[-1,-1,2]] (+ 6 on the shear
+  diagonal)`. ALL entries of hh must be written explicitly,
+  INCLUDING the shear-shear off-diagonal zeros: gfortran only
+  warns, and the garbage reads surface as a layout-dependent
+  K-vs-fint mismatch at -O3 (cost: one day of bisection).
+  Verified symbolically (sympy) and against central FD of fint.
+  Note the difference vs UM5: in 3D the return is explicit in
+  the trial state, so the tangent is the closed form above; the
+  plane-stress R-form `(Ce^-1+lam*dm/dsig)^-1` does NOT apply.
+- **Tension benchmark**: a 1-element uniaxial pull to eps = 6%
+  reproduces the closed-form flow-theory reaction
+  `sigma*A = 14.5455*0.1` exactly (tensplast_um6.inp): the
+  quickest end-to-end check of the ccx-level plastic plumbing.
+- **Element stress output**: UM6 does not fill `sti`; there is
+  no per-integration-point stress in the frd file (displacement
+  output is complete). `extrapolateshell.f` skips UM6 by
+  default (only US3/US45/UM4/UM5 are extrapolated).
+
+## 13. UM6 deck/node-ordering conventions (bitter experience)
+
+- **Node ordering**: C3D8 convention, nodes 1-4 = bottom face
+  (`zeta=-1`), 5-8 = top face, each face counterclockwise seen
+  from `+zeta`. The Jacobian MUST be positive everywhere:
+  `um6_K`/`um6_fint` SKIP points with `detJ <= 0`, so a wrong
+  orientation silently gives a SINGULAR global matrix (spooles
+  exits with code 255, "matrix found to be singular" only in
+  spooles.out, not on stdout). CHECK the deck orientation
+  before debugging anything else (see the checker in
+  gen_um6_decks.py).
+- **UM5 shell decks are counterclockwise** seen from +z
+  (element `1, 1, 18, 19, 2` of the Cook deck), so a solid
+  expansion reuses the same in-plane order directly with the
+  bottom face at z = -h/2. Do not "fix" the orientation by
+  reversing it.
+- **frd.c element topology**: keep the branch structure
+  `US45/UM4/UM5 -> quad4 (p9, 4 nodes)` and
+  `UM6 -> hexa8 (p7, 8 nodes)` separate; inserting the UM6
+  branch BETWEEN the `if(...UM4||UM5...)` header and its body
+  empties the UM4/UM5 branch (topology never written,
+  corrupted frd element records).
+- **Debug builds**: gfortran >= 16 dummy-argument string-length
+  checks fire on ccx's C->Fortran string interface
+  (`calinput.f` 'output' 0/4, `allocont.f` 'kind1' 0/1) even
+  with only `-fcheck=bounds`; do not "fix" those (pre-existing
+  upstream interface), compile only the files under test with
+  -fcheck instead of the whole program.
