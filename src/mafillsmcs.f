@@ -166,7 +166,8 @@ c     Bernhardi end
      &         (lakon(i)(1:5).eq.'US3  ').or.
      &         (lakon(i)(1:5).eq.'US45 ').or.
      &         (lakon(i)(1:3).eq.'UM4').or.
-     &         (lakon(i)(1:3).eq.'UM5'))then
+     &         (lakon(i)(1:3).eq.'UM5').or.
+     &         (lakon(i)(1:3).eq.'UM6'))then
 !
 !         no user elements allowed for cyclic symmetry
 !         (rotational dofs are not considered yet in the

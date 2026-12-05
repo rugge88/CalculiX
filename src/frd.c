@@ -302,7 +302,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	/* only user elements of type US3 and US45 are stored */
 	
 	  if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)
-	      &&(strcmp1(&lakon[8*i],"UM4")!=0&&strcmp1(&lakon[8*i],"UM5")!=0)){
+	      &&(strcmp1(&lakon[8*i],"UM4")!=0&&strcmp1(&lakon[8*i],"UM5")!=0
+      &&strcmp1(&lakon[8*i],"UM6")!=0)){
 	    continue;
 	  }
 	}
@@ -351,7 +352,8 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	/* only user elements of type US3 and US45 are stored */
 	
 	if((strcmp1(&lakon[8*i],"US3")!=0)&&(strcmp1(&lakon[8*i],"US45")!=0)
-	    &&(strcmp1(&lakon[8*i],"UM4")!=0&&strcmp1(&lakon[8*i],"UM5")!=0)){
+	    &&(strcmp1(&lakon[8*i],"UM4")!=0&&strcmp1(&lakon[8*i],"UM5")!=0
+      &&strcmp1(&lakon[8*i],"UM6")!=0)){
 	  continue;
 	}
 	indexe=ipkon[i];
@@ -791,6 +793,7 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	
       }else if((strcmp1(&lakon[8*i],"US45")==0)||
 		 (strcmp1(&lakon[8*i],"UM4")==0)||(strcmp1(&lakon[8*i],"UM5")==0)){
+	/* user element um4/um5: quad4 shell topology (p9, 4 nodes) */
 	if(strcmp1(output,"asc")==0){
 	  fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
 		  m1,i+1,p9,p0,imat,m2);
@@ -804,7 +807,20 @@ void frd(double *co,ITG *nk,ITG *kon,ITG *ipkon,char *lakon,ITG *ne0,
 	  for(j=0;j<4;j++){iw=(int)kon[indexe+j];
 	    fwrite(&iw,sizeof(int),1,f1);}
 	}
-      
+      }else if(strcmp1(&lakon[8*i],"UM6")==0){
+	if(strcmp1(output,"asc")==0){
+	  fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",
+		  m1,i+1,p7,p0,imat,m2);
+	  for(j=0;j<8;j++)fprintf(f1,"%10" ITGFORMAT "",kon[indexe+j]);
+	  fprintf(f1,"\n");
+	}else{
+	  iw=(int)(i+1);fwrite(&iw,sizeof(int),1,f1);
+	  iw=(int)ip7;fwrite(&iw,sizeof(int),1,f1);
+	  iw=(int)ip0;fwrite(&iw,sizeof(int),1,f1);
+	  iw=(int)imat;fwrite(&iw,sizeof(int),1,f1);
+	  for(j=0;j<8;j++){iw=(int)kon[indexe+j];
+	    fwrite(&iw,sizeof(int),1,f1);}
+	}
       }else if(strcmp1(&lakon[8*i],"US3")==0){
 	if(strcmp1(output,"asc")==0){
 	  fprintf(f1,"%3s%10" ITGFORMAT "%5s%5s%5" ITGFORMAT "\n%3s",

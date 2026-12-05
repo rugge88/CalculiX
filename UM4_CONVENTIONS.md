@@ -195,3 +195,83 @@ in carrying a per-point history state:
   the UM4 stiffness while `resultsmech_um4` computes flow-
   theory internal forces (K/F mismatch -> Newton two-cycle at
   first yield).
+
+## 12. UM6 state layout (continuum shell, flow theory)
+
+- **Element**: 8-node trilinear hex, 3 translational dofs per node
+  (24 dofs). Deck: `*USER ELEMENT,TYPE=UM6,NODES=8,MAXDOF=3,
+  INTEGRATIONPOINTS=20`; material needs `*DEPVAR 7`.
+- **Quadrature**: 2x2 in-plane Gauss x 5 Simpson layers at
+  `zeta = -1,-0.5,0,+0.5,+1` (weights `1/6,4/6,2/6,4/6,1/6`),
+  tuple `kk = (gp-1)*5 + layer`, `gp = (ii-1)*2 + jj`
+  (same discipline as UM4/UM5).
+- **State** (7 doubles per point, `*DEPVAR 7`):
+  `(epl11,epl22,epl33,gpl12,gpl23,gpl13,epleff)` with
+  ENGINEERING shear (like the strain vector). Read/write
+  discipline identical to UM5: `e_c3d_um6` (stiffness) reads
+  `xstateini` only; `resultsmech_um6` with `calcul_fn=1` reads
+  `xstateini`, writes `xstate`; ccx commits.
+- **Anti-locking**: NONE in v1. A mean-dilatation B-bar
+  (volumetric rows replaced by the detJ-weighted element mean)
+  was implemented and verified element-exactly, but REMOVED
+  before release: it degrades the Newton convergence of the
+  layered plastic update at the elastic-plastic front (the B2b
+  cylinder stalls at ~3/4 of the full load with it, converges
+  without it) and changes the elastic response by < 0.5% at
+  nu = 0.3. There is no ANS either: the plain trilinear
+  MEMBRANE-LOCKS on faceted curved geometry (elastic B2b at
+  32x8x4 is ~5x stiff; it converges to the S8 family at
+  64x16x8) and SHEAR-LOCKS in bending. UM6 v1 is a thick-shell
+  /continuum element for meshes with adequate resolution;
+  ANS + incompatible modes (EAS) is the natural next step.
+- **Constitutive update** (`um6_flow_eps`): 3D J2 backward
+  Euler, radial return (exact closed form per hardening
+  segment). Exact consistent tangent
+  `Ct = Ce - lam*Ce*(dm/dsig)*Ce - (Ce m)(m^T Ce)/(m^T Ce m + H')`
+  with `dm/dsig = hh/(2q) - m m^T/q`,
+  `hh = d2f = [[2,-1,-1],[-1,2,-1],[-1,-1,2]] (+ 6 on the shear
+  diagonal)`. ALL entries of hh must be written explicitly,
+  INCLUDING the shear-shear off-diagonal zeros: gfortran only
+  warns, and the garbage reads surface as a layout-dependent
+  K-vs-fint mismatch at -O3 (cost: one day of bisection).
+  Verified symbolically (sympy) and against central FD of fint.
+  Note the difference vs UM5: in 3D the return is explicit in
+  the trial state, so the tangent is the closed form above; the
+  plane-stress R-form `(Ce^-1+lam*dm/dsig)^-1` does NOT apply.
+- **Tension benchmark**: a 1-element uniaxial pull to eps = 6%
+  reproduces the closed-form flow-theory reaction
+  `sigma*A = 14.5455*0.1` exactly (tensplast_um6.inp): the
+  quickest end-to-end check of the ccx-level plastic plumbing.
+- **Element stress output**: UM6 does not fill `sti`; there is
+  no per-integration-point stress in the frd file (displacement
+  output is complete). `extrapolateshell.f` skips UM6 by
+  default (only US3/US45/UM4/UM5 are extrapolated).
+
+## 13. UM6 deck/node-ordering conventions (bitter experience)
+
+- **Node ordering**: C3D8 convention, nodes 1-4 = bottom face
+  (`zeta=-1`), 5-8 = top face, each face counterclockwise seen
+  from `+zeta`. The Jacobian MUST be positive everywhere:
+  `um6_K`/`um6_fint` SKIP points with `detJ <= 0`, so a wrong
+  orientation silently gives a SINGULAR global matrix (spooles
+  exits with code 255, "matrix found to be singular" only in
+  spooles.out, not on stdout). CHECK the deck orientation
+  before debugging anything else (see the checker in
+  gen_um6_decks.py).
+- **UM5 shell decks are counterclockwise** seen from +z
+  (element `1, 1, 18, 19, 2` of the Cook deck), so a solid
+  expansion reuses the same in-plane order directly with the
+  bottom face at z = -h/2. Do not "fix" the orientation by
+  reversing it.
+- **frd.c element topology**: keep the branch structure
+  `US45/UM4/UM5 -> quad4 (p9, 4 nodes)` and
+  `UM6 -> hexa8 (p7, 8 nodes)` separate; inserting the UM6
+  branch BETWEEN the `if(...UM4||UM5...)` header and its body
+  empties the UM4/UM5 branch (topology never written,
+  corrupted frd element records).
+- **Debug builds**: gfortran >= 16 dummy-argument string-length
+  checks fire on ccx's C->Fortran string interface
+  (`calinput.f` 'output' 0/4, `allocont.f` 'kind1' 0/1) even
+  with only `-fcheck=bounds`; do not "fix" those (pre-existing
+  upstream interface), compile only the files under test with
+  -fcheck instead of the whole program.

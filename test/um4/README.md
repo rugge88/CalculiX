@@ -444,3 +444,68 @@ The UM5 cylinder converges through the full hardening curve
 lands 3.2% below the native S8 shell (both plane-stress
 layered; the 3D C3D20 reference, which redistributes through
 the thickness, gives a further 21% less).
+
+## UM6: continuum-shell user element (8-node hex, 3 dof, flow theory)
+
+UM6 is the continuum-shell counterpart of UM5: an 8-node
+trilinear hexahedron with 3 translational dofs per node (24
+dofs), the same layered 3D J2 **flow-theory** update as UM5 but
+in full 3D stress (radial return, exact per hardening segment)
+with the exact consistent tangent
+`Ct = Ce - lam*Ce*(dm/dsig)*Ce - (Ce m)(m^T Ce)/(m^T Ce m + H')`
+(the plane-stress R-form of UM5 does not apply in 3D).
+Quadrature: 2x2 in-plane Gauss x 5 Simpson layers (20 points,
+`kk=(gp-1)*5+layer`); state `(epl11,epl22,epl33,gpl12,gpl23,
+gpl13,epleff)` with `*DEPVAR 7`, the same
+`xstateini`/`xstate` discipline as UM5 (section 11 of
+UM4_CONVENTIONS.md; UM6 layout in section 12).
+
+### Usage
+
+```
+*USER ELEMENT, TYPE=UM6, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20
+*ELEMENT, TYPE=UM6, ELSET=EALL
+1, n1, n2, n3, n4, n5, n6, n7, n8   (C3D8 order: 1-4 bottom face
+                                     zeta=-1, 5-8 top, CCW from
+                                     +zeta, positive detJ!)
+*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1
+<h>                                  (unused by UM6)
+*MATERIAL, NAME=EL
+*ELASTIC / *DENSITY / *PLASTIC
+*DEPVAR
+7
+```
+
+### Validation
+
+| case | UM6 | reference | source |
+|---|---|---|---|
+| uniaxial bar, eps=6% (flow theory, closed form) | RFx = 1.4545 | 1.4546 = sigma*A, sigma=14.5455 | `tensplast_um6.inp` |
+| element K vs FD of fint (cyl patch, plastic, -O3) | 4e-11 | FD | unit test tmain48 |
+| consistent tangent vs FD, 3 states | 4 digits | FD | unit test tmain49 (formulas verified symbolically with sympy) |
+| K matrix vs independent Python integration (curved element) | 2e-7 rel | independent assembly | full-matrix dump check |
+| thick pressurized cylinder (B2b), 64x16x8 | u_r = 6.35e-3 | S8 5.962e-3 (+6%), C3D20 4.680e-3, UM5 5.769e-3 | `cylthick_press_um6.inp` |
+| Cook membrane N=16 | 8.53 (locks) | native C3D8 (incomp. modes) 22.44, MITC4+ 23.43 | `cook_um6_n16.inp` (regression lock) |
+
+### Documented limitations (v1)
+
+- **Membrane locking on curved geometry**: the plain trilinear
+  displacement formulation locks on faceted meshes (no ANS, no
+  incompatible modes). The elastic B2b cylinder is ~5x stiff at
+  32x8x4; at 64x16x8 it converges into the S8/UM5 shell family.
+  ccx's native C3D8 contains incompatible modes (Cook: 22.44 vs
+  UM6 8.53) — an EAS/ANS extension is the natural next step.
+- **Shear locking in bending**: as any linear hex; bending-dominated
+  problems need adequate through-thickness resolution.
+- **B-bar removed**: a mean-dilatation B-bar was implemented and
+  verified element-exactly but degraded Newton convergence at the
+  plastic front (B2b stalls at ~3/4 load with it, converges
+  without it) and changed the elastic response by <0.5% at nu=0.3.
+  v1 ships the plain displacement formulation.
+- **Element stress output**: not implemented (`sti` not filled);
+  displacements/reactions are complete. `extrapolateshell.f`
+  skips UM6.
+- **Solid tip-BC conditioning**: displacement-controlled bending
+  tests need a tip MPC (rigid rotation); pushing the whole tip
+  face makes the problem shear-dominated. The plastic strip case
+  is therefore not in the suite (deck generator documents it).
