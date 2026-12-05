@@ -104,7 +104,7 @@
      &       iendset,ialset,ntie,nasym,ielprop,prop,
      &       nstate_,xstateini,xstate)
 !        
-      elseif(lakonl(2:3).eq.'M4') then
+      elseif((lakonl(2:3).eq.'M4').or.(lakonl(2:3).eq.'M5')) then
         call e_c3d_um4(co,kon,lakonl,p1,p2,omx,bodyfx,nbody,s,sm,
      &       ff,nelem,nmethod,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
      &       alzero,ielmat,ielorien,norien,orab,ntmat_,
@@ -115,7 +115,8 @@
      &       ttime,time,istep,iinc,coriolis,xloadold,reltime,
      &       ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &       ne0,ipkon,thicke,integerglob,doubleglob,tieset,istartset,
-     &       iendset,ialset,ntie,nasym,ielprop,prop)
+     &       iendset,ialset,ntie,nasym,nstate_,xstateini,xstate,
+     &       ielprop,prop)
 !        
       elseif(lakonl(2:3).eq.'S3') then
         call e_c3d_us3(co,kon,lakonl,p1,p2,omx,bodyfx,nbody,s,sm,

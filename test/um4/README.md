@@ -342,67 +342,103 @@ Implementation conventions (dof layouts, `plicon` curve order,
 `xstiff` flow, GP numbering, drilling regularization) are
 documented in `UM4_CONVENTIONS.md` at the repository root.
 
-## Roadmap: incremental (flow-theory) plasticity for UM4
+## UM5: incremental (flow-theory) J2 plasticity (route B, implemented)
 
-The documented divergences (cantilever L/t = 2, pressurized thick
-cylinder B2b under load control) all stem from the deformation
-(Hencky) theory losing ellipticity in non-proportional plastic
-states, where the incremental (flow) theory used by Abaqus/ADINA
-and by CalculiX's own solid elements remains stable. Unlike
-stated in earlier revisions of this document, flow theory IS
-feasible within this fork - including for the user element.
-Every plumbing point verified in the source:
+UM5 is the same MITC4+ shell as UM4 (same ansatz, same warped
+covariant path, same mass matrix, same output mapping) with the
+total-strain (Hencky) plasticity replaced by an incremental
+flow-theory update: backward-Euler (closest-point) radial return
+per (gp, layer) with piecewise-linear isotropic hardening, exact
+consistent (algorithmic) tangent. UM4 is kept unchanged, so the
+two theories can be compared side by side on identical decks.
 
-- CalculiX allocates per-integration-point state for every
-  element: `xstate(nstate_,mi(1),ne)`; `nstate_` is driven by the
-  `*DEPVAR` card on the material (`src/allocation.f`).
-- `*USER ELEMENT, ..., INTEGRATIONPOINTS=n` feeds the state
-dimension: `src/allocation.f:1134` does
-`mi(1)=max(mi(1),iuel(2,id))` (12 in our decks).
-- The UM4 internal-force/stress path already receives
-  `xstateini` (start-of-increment) and `xstate` (current)
-  (`src/resultsmech_um4.f:78`) - so the flow-theory stress
-  update fits the EXISTING results path.
-- The ONLY gap is the stiffness path: in `src/mafillsm.f` the
-  user-element branch (`call e_c3d_u`, line ~278) does not pass
-  `nstate_,xstateini,xstate` - which are already in scope there
-  (the native `call e_c3d` seven lines above passes them). The
-  twin call for dynamics is `src/mafilldmss.f:298`.
+### Usage
 
-Two routes, in increasing order of cleanliness:
+```
+*USER ELEMENT, TYPE=UM5, ELEMENT=U1, NODES=4,
+  INTEGRATIONPOINTS=20, MAXDOF=6      ** 20 = 4 gp x 5 Simpson layers
+*SHELL SECTION, ELSET=..., MATERIAL=...
+1.,                          ** thickness (same card as UM4)
+*DEPVAR
+4                            ** state per (gp, layer): (epl1, epl2, gam12pl, epleff)
+```
 
-1. **Self-managed history (no dispatch change).** Keep
-   `eps_pl` per (element, gp, layer) in a private Fortran module
-   (pattern: `um4w_mod` in `src/um4w_sub.f`). `e_c3d_um4` already
-   receives `istep`, `iinc`, `dtime`, `reltime`, `vold`: detect a
-   new increment by the `(istep,iinc)` pair, snapshot the state,
-   iterate on it, commit when the increment counter advances,
-   restore the snapshot on a cutback (same `iinc`, changed
-   `dtime`). Cost: ~1-2 days plus validation. Risk: commit/rollback
-   logic must be exact (restart files would also need the module
-   state serialized).
+Guards error out (exit 201) if `INTEGRATIONPOINTS < 20` or
+`*DEPVAR < 4`, or with thermal loading.
 
-2. **Plumb `xstate` through the dispatch (recommended).** In
-   `src/mafillsm.f` add `nstate_,xstateini,xstate` to the
-   `e_c3d_u` argument list (mirror of the native `e_c3d` call
-   above it) and the same in `src/mafilldmss.f`; extend
-   `e_c3d_u.f` and `e_c3d_um4.f` signatures accordingly. Then
-   implement the standard CalculiX flow: in the stress update
-   (already receiving `xstateini`/`xstate`) do the elastic
-   predictor from the start-of-increment state, radial return
-   per layer with the isotropic hardening slope, and write the
-   updated `xstate`; the stiffness path reads the same state
-   for the consistent (algorithmic) tangent - positive definite
-   for hardening, removing the quasi-Newton workarounds. Storage
-   per element: 12 IP slots (from `*USER ELEMENT`) x `nstate_`
-   (from `*DEPVAR`, e.g. 4 -> 48 slots, enough for 4 gp x 5
-   layers x scalars). Cost: about a week including unit tests
-   and reference regeneration.
+### State layout (see UM4_CONVENTIONS.md)
 
-Acceptance tests for the switch: the whole `run.py` suite must
-stay green (converged results are unchanged by construction, only
-the iteration paths change, so `.frd.ref` of the elpl decks must
-be regenerated); and the two currently diverging cases -
-`bendpl` at L/t = 2 and `cylthick_press_um4` (B2b) - must converge
-to the S8/C3D20 references. Unloading/cyclic response would then
-be physically represented for the first time.
+State is stored in the native ccx arrays `xstate/xstateini`
+(`xstate(nstate_, mi(1), ne)`), tuple `kk = (gp-1)*5 + layer`,
+`gp` in the internal warped order `kgp = (ii-1)*2 + jj` over the
+2x2 Gauss loop, Simpson layers 1..5 at t = -1,-0.5,0,+0.5,+1.
+The stiffness path (`e_c3d_um4`) reads `xstateini` only; the
+internal-force path (`resultsmech_um4`) reads `xstateini` and
+writes the updated `xstate`; the output loop reads `xstate` with
+the frd-order maps `kmap=(1,3,4,2)` (gp) and `lmap=(5,3,1)`
+(thickness levels t=+1,0,-1 -> layers). ccx itself commits
+`xstate -> xstateini` at the end of each increment
+(`nonlingeo.c`), so no commit/rollback logic lives in the
+element.
+
+### Constitutive update (`um4pl_flow_eps`)
+
+Trial stress from the stored plastic strain, then Newton on the
+4 unknowns (sig(1:3), lam) of the backward-Euler system
+
+```
+R(1:3) = sig - sigtr + lam*Ce*m(sig)      (flow rule)
+R(4)   = q(sig) - sy(epleff + lam)        (yield surface)
+```
+
+with the analytic Hessian of q and a line search (lam >= 0).
+The consistent tangent is the exact BE one,
+
+```
+R    = (Ce^-1 + lam*dm/dsig)^-1
+Ct   = R - (R m)(m R)/(m R m + H')
+```
+
+which reduces to the textbook `Ce - (Ce m)(m Ce)/(m Ce m + H')`
+as lam -> 0. Two earlier attempts were wrong and are worth
+recording: (a) a bisection on q(sig - lam*Ce*m) = sy(...) at
+FIXED trial direction diverges for hoop-like trial states,
+where the convex residual has no root along that direction (the
+scan minimizer + direction iteration fix this); (b) the
+textbook tangent above is only exact for a frozen direction;
+with the true BE map it overpredicts d(sig)/d(eps) badly for
+large lam (verified: element stiffness vs finite differences
+of the internal forces, rel. err 30-100% before the R-fix,
+5e-5 after).
+
+A further ccx-level bug found this way: the total-strain
+(elastoplastic) stiffness branch in `e_c3d_um4` did not check
+the element type, so UM5 elements received the UM4
+deformation-theory stiffness while the internal forces came
+from the flow update - a textbook K/F mismatch that produced a
+Newton two-cycle exactly at plastic onset (thick cylinder
+diverged at t ~ 0.645 = sigma_theta = sigma_y). Fixed by
+gating the branch on `lakonl(2:3).eq.'M4'`.
+
+### Validation
+
+| case | UM5 | reference | source |
+|---|---|---|---|
+| equibiaxial J2 hardening, eps=1.7544e-3 | sigma = 10.1754 | 10.1754 (hand calc) | unit test tmain44 |
+| perfect plasticity, bending-like state | q capped at 10.00000 | sy = 10 | unit test tmain45 |
+| consistent tangent vs d(sigma)/d(eps), 3 states | matches FD to 4-5 digits | FD | unit test tmain47 |
+| warped element K vs FD of fint (cyl patch, plastic) | rel err 5e-5 | FD | unit test tmain46 |
+| plastic cantilever limit load (beam-type hand calc) | plateau F = -2.760e-5 | Mp/L = -2.5e-5 | `strip_plast_um5_n32x4.inp` |
+| plastic bending L/t=100: S8/UM5 mid-span uz | 1.036 | 1 (native S8, 3D J2) | `bendpl_um5_n32x4.inp` |
+| thick pressurized cylinder (B2b acceptance) | u_r = 5.769e-3, sigma_theta = 15.65, axisymmetric to 0.00% | S8 5.962e-3 (ratio 0.968), C3D20 4.680e-3, analytic pR/t = 15.7 | `cylthick_press_um5.inp` |
+
+UM4 keeps its documented behavior on the same decks
+(`cylthick_press_um4` still diverges at the plastic onset of
+the load-controlled curved membrane: the deformation theory
+and its quasi-PSD tangent are the limiting factor there; UM5
+converges cleanly with 2-3 Newton iterations per increment).
+The UM5 cylinder converges through the full hardening curve
+(p = 4, sigma_theta = 15.7 between sigma_y = 10 and 20) and
+lands 3.2% below the native S8 shell (both plane-stress
+layered; the 3D C3D20 reference, which redistributes through
+the thickness, gives a further 21% less).

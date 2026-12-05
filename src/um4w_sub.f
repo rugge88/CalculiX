@@ -663,7 +663,8 @@
       xnacc=0.d0
       do i=1,ne
         if(ipkon(i).lt.0) cycle
-        if(lakon(i)(1:3).ne.'UM4') cycle
+        if(lakon(i)(1:3).ne.'UM4'.and.lakon(i)(1:3).ne.'UM5')
+     &     cycle
         indexe=ipkon(i)
         do j=1,4
           node=kon(indexe+j)

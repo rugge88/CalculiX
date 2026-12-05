@@ -27,7 +27,7 @@
      &  ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &  ne0,ipkon,thicke,
      &  integerglob,doubleglob,tieset,istartset,iendset,ialset,ntie,
-     &  nasym,ielprop,prop)
+     &  nasym,nstate_,xstateini,xstate,ielprop,prop)
 !
 !     INPUT:
 !
@@ -218,7 +218,11 @@
      &  ncmat_,intscheme,istep,iinc,ipompc(*),nodempc(3,*),
      &  nmpc,ikmpc(*),ilmpc(*),ne0,ndof,istartset(*),iendset(*),
      &  ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
-     &  nplkcon(0:ntmat_,*),npmat_,jjj
+     &  nplkcon(0:ntmat_,*),npmat_,jjj,nstate_
+!
+      real*8 xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*)
+      real*8 stini(4,20),stnew(4,20)
+      integer ll
 !
       real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &  ff(60),elconloc(ncmat_),coords(3),p1(3),
@@ -435,7 +439,8 @@
 !     elastoplastic (total-strain J2, layered) path: needs the
 !     current displacements; *PLASTIC card present
 !
-      if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+      if((lakonl(2:3).eq.'M4').and.
+     &     (um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1)) then
         if(ithermal(1).ne.0) then
           write(*,*) '*ERROR in e_c3d_um4: thermal loading not'
           write(*,*) '       supported with plasticity for UM4'
@@ -490,6 +495,82 @@
             if(dd.lt.dabs(Kshell(i,j))) dd=dabs(Kshell(i,j))
           enddo
         enddo
+        do i=1,ndof*nope
+          do j=1,ndof*nope
+            s(i,j)=Kshell(i,j)
+            sm(i,j)=Mshell(i,j)
+          enddo
+        enddo
+        return
+      endif
+!
+!     UM5: incremental (flow-theory) elastoplastic path; the state
+!     comes from xstateini (start of increment), layout and guards
+!     as documented in UM4_CONVENTIONS.md
+!
+      if((lakonl(2:3).eq.'M5').and.
+     &     (um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1)) then
+        if(ithermal(1).ne.0) then
+          write(*,*) '*ERROR in e_c3d_um4: thermal loading not'
+          write(*,*) '       supported with plasticity for UM5'
+          call exit(201)
+        endif
+        if(nstate_.lt.4.or.mi(1).lt.20) then
+          write(*,*) '*ERROR in e_c3d_um4: UM5 needs per-point state:'
+          write(*,*) '       *DEPVAR 4 on the material and'
+          write(*,*) '       *USER ELEMENT,TYPE=UM5,...,INTEGRATION'
+          write(*,*) '       POINTS=20'
+          call exit(201)
+        endif
+        do i=1,4
+          do ll=1,20
+            stini(i,ll)=xstateini(i,ll,nelem)
+          enddo
+        enddo
+
+        do i=1,4
+          do j=1,6
+            uegpl(j+(i-1)*6)=vold(j,konl(i))
+          enddo
+        enddo
+        if(warped) then
+          E=elcon(1,1,imat)
+          un=elcon(2,1,imat)
+          call um4w_dirs(xg,konl,Vnpl)
+          call um4plflow_Kw(xg,Vnpl,h,uegpl,E,un,Qs,mitcmem,
+     &         plicon,nplicon,npmat_,ntmat_,imat,stini,Kshell)
+          call um4w_mass(xg,h,rho,Mshell,konl)
+        else
+          do i=1,4
+            do j=1,3
+              ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
+     &             +tm(j,2)*vold(2,konl(i))
+     &             +tm(j,3)*vold(3,konl(i))
+              ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
+     &             +tm(j,2)*vold(5,konl(i))
+     &             +tm(j,3)*vold(6,konl(i))
+            enddo
+          enddo
+          call um4_center(x,gampl)
+          call um4_tri_et(x,gampl,ETpl)
+          E=elcon(1,1,imat)
+          un=elcon(2,1,imat)
+          call um4plflow_Kf(x,ETpl,h,ushpl,E,un,plicon,nplicon,
+     &         npmat_,ntmat_,imat,stini,Kshell)
+          call um4_Ks(x,Ds,Ks)
+          Kshell=Kshell+Ks
+          kdmax=0.d0
+          do k=1,24
+            if(kdmax.lt.dabs(Kshell(k,k)))
+     &           kdmax=dabs(Kshell(k,k))
+          enddo
+          Kshell(6,6)=kdmax/10000.d0
+          Kshell(12,12)=kdmax/10000.d0
+          Kshell(18,18)=kdmax/10000.d0
+          Kshell(24,24)=kdmax/10000.d0
+          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
+          call us4_M(x,h,rho,Mshell)
+        endif
         do i=1,ndof*nope
           do j=1,ndof*nope
             s(i,j)=Kshell(i,j)

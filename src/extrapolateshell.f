@@ -53,7 +53,8 @@
          if(ipkon(i).lt.0) cycle
 !
          if((lakon(i)(1:4).eq.'US45').or.
-     &         (lakon(i)(1:3).eq.'UM4')) then
+     &         (lakon(i)(1:3).eq.'UM4').or.
+     &         (lakon(i)(1:3).eq.'UM5')) then
             call extrapolateshell_us45(yi,yn,ipkon,inum,kon,lakon,
      &           nfield,nk,ne,mi,ndim,orab,ielorien,co,iorienloc,cflag,
      &           ielmat,thicke,ielprop,prop,i,iflag)
