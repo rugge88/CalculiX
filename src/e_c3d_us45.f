@@ -229,7 +229,8 @@
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(24,24),
      &  a,xi11,xi12,xi22,xk,e1(3),offset1,offset2,y1,y2,y3,z1,z2,z3,
      &  sg(24,24), h, Dm(3,3),q1,Nrs(4), dNr(4), dNs(4),x(4,3), xc(3),
-     &  xg0(4,3), vl6(6,4), uloc(24),
+     &  xg0(4,3), vl6(6,4), uloc(24), yloc(4,3), kgb(24,24), xgp(4,3),
+     &  fm(3),
      &  Jm(2,2), xg(4,3), invJm(2,2), detinvJm, detJm, dNx(4), dNy(4),
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
@@ -313,10 +314,12 @@
       !
       !     geometric nonlinearity is handled by a corotational
       !     formulation (element frame based on the deformed
-      !     geometry); buckling/coriolis are still not supported
+      !     geometry) with a local Green-Lagrange membrane
+      !     correction (initial stress stiffness, also used for
+      !     linear buckling); coriolis is not supported
       !
-      if((buckling.eq.1).or.(coriolis.eq.1)) then
-         write(*,*) '*ERROR in e_c3d_US3: no buckling'
+      if(coriolis.eq.1) then
+         write(*,*) '*ERROR in e_c3d_US45: no coriolis'
          write(*,*) '       calculation for this type of element'
          call exit(201)
       endif  
@@ -330,12 +333,7 @@
             call exit(201)
          endif
       endif
-      !     
-      if(buckling.eq.1) then
-         write(*,*) '*ERROR in e_c3d_u45: no buckling '
-         write(*,*) '       calculation for this type of element'
-         call exit(201)
-      endif      
+      !
       !
       !     computation of the coordinates of the local nodes
       !
@@ -356,7 +354,7 @@
                vl6(j,i)=vold(j,konl(i))
             enddo
          enddo
-         call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc)
+         call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc,yloc)
       else
          call us4_csys(xg,tm,tmg)
          x(1,:) = matmul(tm,xg(1,:))
@@ -427,7 +425,7 @@
 !     Kshell is constant, the nonlinearity is in the frame and in
 !     the local displacement extraction)
 !
-         call cora_tangent(xg,xg0,vl6,nope,Kshell,s,60)
+         call cora_tangent(xg,xg0,vl6,nope,Kshell,Dm,s,60)
 
       else
          Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))
@@ -443,7 +441,66 @@
         do j=1,ndof*nope
           sm(i,j) = Mshell(i,j)
         enddo
-      enddo            
+      enddo
+!
+!     linear buckling: the buckling matrix (negative stress
+!     stiffness, CalculiX convention) is assembled in sm (the
+!     mass matrix slot). The membrane forces are evaluated from
+!     the prestressed state stored in vold (solution of the
+!     preceding static step); the corotational projector is
+!     evaluated at the prestressed configuration.
+!
+      if(buckling.eq.1) then
+!
+!     the buckling load stresses are taken from stx, which is
+!     filled by resultsmech_us45 during the linear static
+!     calculation performed inside arpackbu for the loads of the
+!     buckling step (vold is NOT available in the buckling
+!     pass). Mean values over the element integration points are
+!     used; the membrane forces are thickness integrated
+!     (N = h * sigma).
+!
+         do i=1,3
+            fm(i)=0.d0
+            do j=1,12
+               if(i.eq.1) fm(i)=fm(i)+stx(1,j,nelem)
+               if(i.eq.2) fm(i)=fm(i)+stx(2,j,nelem)
+               if(i.eq.3) fm(i)=fm(i)+stx(4,j,nelem)
+            enddo
+            fm(i)=h*fm(i)/12.d0
+         enddo
+         do i=1,nope
+            do j=1,3
+               xg0(i,j)=co(j,konl(i))
+               xgp(i,j)=co(j,konl(i))
+            enddo
+            do j=1,6
+               vl6(j,i)=0.d0
+            enddo
+         enddo
+         call cora_kg(xgp,xg0,vl6,nope,fm,x,kgb,24)
+!
+!     map the local geometric matrix to the global degrees of
+!     freedom with the linear transformation (consistent with
+!     the left hand stiffness matrix)
+!
+         kgb=matmul(matmul(transpose(tmg),kgb),tmg)
+         do i=1,ndof*nope
+           do j=1,ndof*nope
+             sm(i,j) = -kgb(i,j)
+           enddo
+         enddo
+!
+!     in the buckling pass only the buckling matrix (sm) may be
+!     filled: the stiffness matrix of this pass would be ADDED to
+!     the one of the preceding (buckling=0) pass by mafillsmmain
+!
+         do i=1,60
+           do j=1,60
+             s(i,j) = 0.d0
+           enddo
+         enddo
+      endif
       !
       return
       end

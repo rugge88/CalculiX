@@ -4725,9 +4725,19 @@ the local displacement vector and the internal forces are
 obtained as the derivative of the local strain energy with
 respect to the global degrees of freedom (element independent
 corotational formulation, cf. Rankin and Brogan; Garcea, Madeo and
-Casciaro). The formulation allows arbitrarily large rigid body
+Casciaro). The local membrane strain is additionally upgraded to
+a Green-Lagrange strain, which provides the initial stress
+(geometric) stiffness: the element softens under compression,
+hardens under tension, and limit points and post-buckling paths
+can be traced (use displacement control to pass a limit point).
+The formulation allows arbitrarily large rigid body
 motions and large element rotations at small local strains.
-Buckling, Coriolis, body force and contact calculations are not
+
+Linear buckling analyses (\htmlref{*BUCKLE}{buckle} steps) are
+supported: the buckling matrix is the corotational initial
+stress matrix built from the membrane forces of the linear
+static calculation performed for the loads of the buckling step.
+Coriolis, body force and contact calculations are not
 supported for this element, nor are nonlinear material models.
 
 Since the corotational tangent converges at a nearly linear rate,
@@ -4750,7 +4760,8 @@ and assign thickness and material:
 
 \noindent
 Example files: us45nlrollup, us45nllshape, us45nltwist,
-us45nlrightangle, us45nlannulus, us45nlvlasov.
+us45nlrightangle, us45nlannulus, us45nlvlasov,
+us45nleulerbuckle, us45nlplatebuckle, us45nlpostbuck.
 
 \subsubsection{\label{substructurelem}Substructure (Superelement)}
 

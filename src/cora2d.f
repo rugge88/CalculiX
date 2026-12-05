@@ -24,15 +24,36 @@
 !        x_loc,ref = tm0 (x0 - c0)              (reference geometry)
 !        u_loc,tra = tm (xd - cd) - x_loc,ref   (rigid motion filtered)
 !        u_loc,rot = tm (theta_i - psi),  psi = axial(tm^T tm0)
-!        K_tangent = tm^T K_local tm
-!        f_int     = tm^T (K_local u_local)
+!        K_tangent = P^T K_local P (+ geometric parts)
+!        f_int     = P^T (K_local u_local + f_geo(u_local))
 !
 !     with tm/tm0 the current/reference element frame (rows = local
-!     axes in global components) and axial() the rotation vector of
-!     the relative frame rotation. Rigid translations and rotations
-!     of the element produce u_loc = 0, hence no spurious internal
-!     forces, while the local stiffness matrix remains the small
-!     strain one.
+!     axes in global components), axial() the rotation vector of
+!     the relative frame rotation and P = du_loc/du the corotational
+!     projector. Rigid translations and rotations of the element
+!     produce u_loc = 0, hence no spurious internal forces, while
+!     the local stiffness matrix remains the small strain one.
+!
+!     In addition to the pure corotational (small local strain)
+!     formulation, the local membrane strain is optionally upgraded
+!     to a full Green-Lagrange strain: eps_GL = eps_lin + 1/2 q(u),
+!     with q the quadratic form of the local translation gradients
+!     (von Karman terms, including the in-plane gradient products).
+!     The corresponding energy
+!
+!        U_geo = 1/2 int [eps_GL D eps_GL - eps_lin D eps_lin] dA
+!
+!     (D = thickness integrated membrane modulus) adds the initial
+!     stress (geometric) stiffness: softening under compression,
+!     hardening under tension, limit points and buckling. The local
+!     gradient cora_fgeo is the exact derivative of U_geo, so the
+!     corotational internal force remains conservative; the
+!     consistent tangent is obtained by finite differences of
+!     cora_fint and includes the geometric stiffness automatically.
+!     cora_kg provides the analytic initial stress matrix built
+!     from the membrane forces fm = (Nx, Ny, Nxy) of the prestressed
+!     state, mapped through the corotational projector, for linear
+!     buckling (*BUCKLE).
 !
 !     ---------------------------------------------------------------
 !     cora_axes: element frame from nodal coordinates
@@ -204,13 +225,13 @@
 !     cora_setup: frame, transformation, reference geometry and
 !     corotational local displacements
 !
-      SUBROUTINE cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc)
+      SUBROUTINE cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
 !
       IMPLICIT NONE
 !
       INTEGER nn,i,k
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
-      REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),uloc(6*nn)
+      REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),uloc(6*nn),yloc(4,3)
       REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),psi(3),th(3)
 !
 !     reference and current element frame
@@ -248,6 +269,11 @@
          do k=1,3
             xloc(i,k)=tm0(k,1)*dg(1)+tm0(k,2)*dg(2)+tm0(k,3)*dg(3)
 !
+!     reference geometry in the current frame (needed by the
+!     local Green-Lagrange strain of the geometric term)
+!
+            yloc(i,k)=tm(k,1)*dg(1)+tm(k,2)*dg(2)+tm(k,3)*dg(3)
+!
 !     local translations: deformed local position minus reference
 !     local position (rigid translation and rotation filtered)
 !
@@ -281,10 +307,11 @@
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),ulp(6*nn),ulm(6*nn)
+      REAL*8 yloc(4,3),yloctest(4,3)
       REAL*8 xdp(4,3),xdm(4,3),vlp(6,4),vlm(6,4)
       REAL*8 ht,hr,h,dd
 !
-      call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc)
+      call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
 !
 !     perturbation sizes: element size for translations, small
 !     angle for rotations
@@ -328,8 +355,8 @@
             vlm(k,node)=vlm(k,node)-h
          endif
 !
-         call cora_setup(xdp,x0,vlp,nn,tm,tmg,xloc,ulp)
-         call cora_setup(xdm,x0,vlm,nn,tm,tmg,xloc,ulm)
+         call cora_setup(xdp,x0,vlp,nn,tm,tmg,xloc,ulp,yloctest)
+         call cora_setup(xdm,x0,vlm,nn,tm,tmg,xloc,ulm,yloctest)
 !
          do i=1,6*nn
             proj(i,idof)=(ulp(i)-ulm(i))/(2.d0*h)
@@ -340,23 +367,158 @@
       END
 !
 !     ---------------------------------------------------------------
-!     cora_fint: corotational internal force vector
-!     f_int = P^T (K_local u_local), with P the corotational
-!     projector; this is the derivative of the local strain energy
-!     with respect to the global degrees of freedom (conservative
-!     formulation, self equilibrated for rigid body motions)
+!     cora_fgeo: gradient of the local Green-Lagrange membrane
+!     correction energy with respect to the local degrees of
+!     freedom. The local membrane strain is eps_lin + 1/2 q, with
+!     q the quadratic form of the translation gradients; only the
+!     translation degrees of freedom contribute. dm is the
+!     thickness integrated plane stress modulus (t*D), yloc the
+!     element geometry in the current local frame, uloc the
+!     corotational local displacements (per node u,v,w,rx,ry,rz).
 !
-      SUBROUTINE cora_fint(xd,x0,vl,nn,kloc,fint)
+      SUBROUTINE cora_fgeo(yloc,uloc,nn,dm,fgeo)
+!
+      IMPLICIT NONE
+!
+      INTEGER nn,i,j,k,ig,kg2
+      REAL*8 yloc(4,3),uloc(6*nn),dm(3,3),fgeo(6*nn)
+      REAL*8 gp(2),r,s,detJm,detinvJm
+      REAL*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 dNx(4),dNy(4),bm(3,24),g(6),q(3),ee(3),fn(3)
+      REAL*8 amat(6,3),w6(6),dd
+!
+      do i=1,6*nn
+         fgeo(i)=0.d0
+      enddo
+!
+      gp(1)=-0.577350269189626d0
+      gp(2)=+0.577350269189626d0
+!
+      do i=1,2
+         do j=1,2
+            r=gp(i)
+            s=gp(j)
+            call us4_Ni(r,s,yloc,Nrs,dNr,dNs,Jm,invJm,detJm,
+     &           detinvJm,dNx,dNy)
+            call us4_Bmi(dNx,dNy,bm)
+!
+!     linear membrane strain and translation gradients
+!
+            do k=1,3
+               ee(k)=0.d0
+               do ig=1,6*nn
+                  ee(k)=ee(k)+bm(k,ig)*uloc(ig)
+               enddo
+            enddo
+            do k=1,6
+               g(k)=0.d0
+            enddo
+            do k=1,nn
+               g(1)=g(1)+dNx(k)*uloc(6*(k-1)+1)
+               g(2)=g(2)+dNy(k)*uloc(6*(k-1)+1)
+               g(3)=g(3)+dNx(k)*uloc(6*(k-1)+2)
+               g(4)=g(4)+dNy(k)*uloc(6*(k-1)+2)
+               g(5)=g(5)+dNx(k)*uloc(6*(k-1)+3)
+               g(6)=g(6)+dNy(k)*uloc(6*(k-1)+3)
+            enddo
+!
+!     quadratic correction q = 1/2 * d(g^T g)/d(gradient) components
+!
+            q(1)=g(1)*g(1)+g(3)*g(3)+g(5)*g(5)
+            q(2)=g(2)*g(2)+g(4)*g(4)+g(6)*g(6)
+            q(3)=g(1)*g(2)+g(3)*g(4)+g(5)*g(6)
+!
+!     membrane forces of the Green-Lagrange strain:
+!     fn = dm (eps_lin + 1/2 q)
+!
+            do k=1,3
+               fn(k)=0.d0
+               do ig=1,3
+                  fn(k)=fn(k)+dm(k,ig)*(ee(ig)+0.5d0*q(ig))
+               enddo
+            enddo
+!
+!     derivative of q with respect to the translation gradients:
+!     columns amat(:,j) = d q_j / d g; then the second term of the
+!     energy gradient is 1/2 gt^T (amat fn)
+!
+            do k=1,6
+               do ig=1,3
+                  amat(k,ig)=0.d0
+               enddo
+            enddo
+            amat(1,1)=2.d0*g(1)
+            amat(3,1)=2.d0*g(3)
+            amat(5,1)=2.d0*g(5)
+            amat(2,2)=2.d0*g(2)
+            amat(4,2)=2.d0*g(4)
+            amat(6,2)=2.d0*g(6)
+            amat(1,3)=g(2)
+            amat(2,3)=g(1)
+            amat(3,3)=g(4)
+            amat(4,3)=g(3)
+            amat(5,3)=g(6)
+            amat(6,3)=g(5)
+            do k=1,6
+               w6(k)=0.d0
+               do ig=1,3
+                  w6(k)=w6(k)+0.5d0*amat(k,ig)*fn(ig)
+               enddo
+            enddo
+!
+!     fgeo = d U_geo / d u_loc = int [ B^T dm (1/2 q)
+!                                    + gt^T (1/2 amat fn) ] dA
+!
+            do k=1,3
+               dd=0.d0
+               do ig=1,3
+                  dd=dd+dm(k,ig)*0.5d0*q(ig)
+               enddo
+               do ig=1,6*nn
+                  fgeo(ig)=fgeo(ig)+bm(k,ig)*dd*detJm
+               enddo
+            enddo
+            do k=1,6
+               dd=w6(k)
+               do ig=1,nn
+                  kg2=6*(ig-1)+(k+1)/2
+                  if(mod(k,2).eq.1) then
+                     fgeo(kg2)=fgeo(kg2)+dd*dNx(ig)*detJm
+                  else
+                     fgeo(kg2)=fgeo(kg2)+dd*dNy(ig)*detJm
+                  endif
+               enddo
+            enddo
+         enddo
+      enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_fint: corotational internal force vector
+!     f_int = P^T (K_local u_local + f_geo(u_local)), with P the
+!     corotational projector; this is the derivative of the local
+!     strain energy (small strain part + Green-Lagrange membrane
+!     correction) with respect to the global degrees of freedom
+!     (conservative formulation, self equilibrated for rigid body
+!     motions)
+!
+      SUBROUTINE cora_fint(xd,x0,vl,nn,kloc,dm,fint)
 !
       IMPLICIT NONE
 !
       INTEGER nn
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
-      REAL*8 kloc(6*nn,6*nn),fint(6*nn)
-      REAL*8 uloc(6*nn),proj(6*nn,6*nn)
+      REAL*8 kloc(6*nn,6*nn),fint(6*nn),dm(3,3)
+      REAL*8 uloc(6*nn),proj(6*nn,6*nn),floc(6*nn),fgeo(6*nn)
+      REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),yloc(4,3)
 !
       call cora_projuloc(xd,x0,vl,nn,uloc,proj)
-      fint=matmul(transpose(proj),matmul(kloc,uloc))
+      call cora_setup(xd,x0,vl,nn,tm,tmg,xloc,uloc,yloc)
+      floc=matmul(kloc,uloc)
+      call cora_fgeo(yloc,uloc,nn,dm,fgeo)
+      fint=matmul(transpose(proj),floc+fgeo)
 !
       RETURN
       END
@@ -370,13 +532,13 @@
 !     consistent linearization of the residual used by the Newton
 !     iteration (quadratic convergence), also for large rotations.
 !
-      SUBROUTINE cora_tangent(xd,x0,vl,nn,kloc,stiff,lds)
+      SUBROUTINE cora_tangent(xd,x0,vl,nn,kloc,dm,stiff,lds)
 !
       IMPLICIT NONE
 !
       INTEGER nn,lds,i,j,k,idof,node
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
-      REAL*8 kloc(6*nn,6*nn),stiff(lds,6*nn)
+      REAL*8 kloc(6*nn,6*nn),stiff(lds,6*nn),dm(3,3)
       REAL*8 xdp(4,3),xdm(4,3),vlp(6,4),vlm(6,4)
       REAL*8 fp(6*nn),fm(6*nn),ht,hr,h,dd
 !
@@ -419,8 +581,8 @@
             vlm(k,node)=vlm(k,node)-h
          endif
 !
-         call cora_fint(xdp,x0,vlp,nn,kloc,fp)
-         call cora_fint(xdm,x0,vlm,nn,kloc,fm)
+         call cora_fint(xdp,x0,vlp,nn,kloc,dm,fp)
+         call cora_fint(xdm,x0,vlm,nn,kloc,dm,fm)
 !
          do i=1,6*nn
             stiff(i,idof)=(fp(i)-fm(i))/(2.d0*h)
@@ -438,4 +600,122 @@
       enddo
 !
       RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_kg: initial stress (geometric) stiffness matrix of the
+!     corotational element for linear buckling:
+!
+!        K_g = P^T [ int G^T S(N) G dA ] P
+!
+!     with G the translation gradient matrix, S(N) the stress
+!     matrix built from the membrane forces fm = (Nx,Ny,Nxy) of
+!     the prestressed state (element mean, thickness integrated)
+!     and P the corotational projector evaluated at the prestressed
+!     configuration. The returned matrix is the classical stress
+!     stiffness (positive under tension); the caller must negate it
+!     for the CalculiX buckling matrix convention.
+!
+      SUBROUTINE cora_kg(xd,x0,vl,nn,fm,xloc,stiff,lds)
+!
+      IMPLICIT NONE
+!
+      INTEGER nn,lds,i,j,k,ig,i9
+      REAL*8 xd(4,3),x0(4,3),vl(6,4)
+      REAL*8 fm(3),stiff(lds,6*nn),xloc(4,3)
+      REAL*8 uloc(6*nn),proj(6*nn,6*nn)
+      REAL*8 tm(3,3),tmg(6*nn,6*nn),yloc(4,3)
+      REAL*8 gp(2),r,s,detJm,detinvJm
+      REAL*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 dNx(4),dNy(4),gt(6,6*nn),sg(6,6)
+      REAL*8 kgl(6*nn,6*nn),dd
+!
+      call cora_projuloc(xd,x0,vl,nn,uloc,proj)
+!
+      gp(1)=-0.577350269189626d0
+      gp(2)=+0.577350269189626d0
+!
+      do i=1,6*nn
+         do j=1,6*nn
+            kgl(i,j)=0.d0
+         enddo
+      enddo
+!
+      do i=1,2
+         do j=1,2
+            r=gp(i)
+            s=gp(j)
+            call us4_Ni(r,s,xloc,Nrs,dNr,dNs,Jm,invJm,detJm,
+     &           detinvJm,dNx,dNy)
+!
+!     gradient matrix of the local translations:
+!     rows: u,x u,y v,x v,y w,x w,y
+!
+            do k=1,6
+               do ig=1,6*nn
+                  gt(k,ig)=0.d0
+               enddo
+            enddo
+            do ig=1,nn
+               gt(1,6*(ig-1)+1)=dNx(ig)
+               gt(2,6*(ig-1)+1)=dNy(ig)
+               gt(3,6*(ig-1)+2)=dNx(ig)
+               gt(4,6*(ig-1)+2)=dNy(ig)
+               gt(5,6*(ig-1)+3)=dNx(ig)
+               gt(6,6*(ig-1)+3)=dNy(ig)
+            enddo
+!
+!     stress matrix: 2x2 blocks fm for each displacement component
+!
+            do k=1,6
+               do ig=1,6
+                  sg(k,ig)=0.d0
+               enddo
+            enddo
+            sg(1,1)=fm(1)
+            sg(1,2)=fm(3)
+            sg(2,1)=fm(3)
+            sg(2,2)=fm(2)
+            sg(3,3)=fm(1)
+            sg(3,4)=fm(3)
+            sg(4,3)=fm(3)
+            sg(4,4)=fm(2)
+            sg(5,5)=fm(1)
+            sg(5,6)=fm(3)
+            sg(6,5)=fm(3)
+            sg(6,6)=fm(2)
+!
+!     local geometric matrix: gt^T sg gt
+!
+            do k=1,6*nn
+               do ig=1,6*nn
+                  dd=0.d0
+                  do i9=1,6
+                     dd=dd+gt(i9,k)*
+     &                    (sg(i9,1)*gt(1,ig)+sg(i9,2)*gt(2,ig)
+     &                    +sg(i9,3)*gt(3,ig)+sg(i9,4)*gt(4,ig)
+     &                    +sg(i9,5)*gt(5,ig)+sg(i9,6)*gt(6,ig))
+                  enddo
+                  kgl(k,ig)=kgl(k,ig)+dd*detJm
+               enddo
+            enddo
+         enddo
+      enddo
+!
+!     the local geometric matrix is returned; the caller maps it
+!     to the global degrees of freedom with the same linear
+!     transformation used for the local stiffness matrix (the
+!     corotational projector is NOT used: linear buckling is a
+!     linearization about the small strain reference state, and
+!     the left hand stiffness matrix of the eigenproblem is the
+!     linear one)
+!
+      do i=1,6*nn
+         do j=1,6*nn
+            stiff(i,j)=kgl(i,j)
+         enddo
+      enddo
+!
+      RETURN
+      
       END

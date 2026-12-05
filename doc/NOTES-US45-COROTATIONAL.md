@@ -136,29 +136,103 @@ plate element with 6 DOFs per node, e.g. also US3):
   `P = ∂u_loc/∂u` by central finite differences of the (cheap)
   kinematic map.
 - `cora_fint(...)`: conservative internal force
-  `f_int = Pᵀ (K_loc u_loc)` — the derivative of the local strain
-  energy with respect to the global DOFs (element independent
-  corotational approach, cf. Rankin & Brogan; Garcea, Madeo,
-  Casciaro et al.). **Do not use** the naive `tmᵀ K_loc u_loc`:
-  it is not conservative and makes Newton diverge for thin
-  shells.
+  `f_int = Pᵀ (K_loc u_loc + f_geo(u_loc))` — the derivative of
+  the local strain energy (small strain part + local
+  Green-Lagrange membrane correction, see below) with respect
+  to the global DOFs (element independent corotational
+  approach, cf. Rankin & Brogan; Garcea, Madeo, Casciaro et
+  al.). **Do not use** the naive `tmᵀ K_loc u_loc`: it is not
+  conservative and makes Newton diverge for thin shells.
+- `cora_fgeo(...)`: exact gradient of the local Green-Lagrange
+  membrane correction energy
+  `U_geo = 1/2 ∫ [(ε+½q) D (ε+½q) − ε D ε] dA`, with `ε` the
+  linear membrane strain, `q` the quadratic form of the local
+  translation gradients (von Karman terms, including the
+  in-plane gradient products) and `D` the thickness integrated
+  plane stress modulus. This is the **initial stress (geometric)
+  stiffness in the residual**: softening under compression,
+  hardening under tension, limit points and post-buckling. The
+  analytic gradient keeps the formulation conservative and is
+  cheap (one Gauss loop).
 - `cora_tangent(...)`: consistent tangent by element level central
   differences of `cora_fint` (the local stiffness matrix is
-  constant, the nonlinearity is all in the projector and local
-  displacements, which are cheap to evaluate).
+  constant, the nonlinearity is all in the projector, the local
+  displacements and the geometric term, which are cheap to
+  evaluate). The FD automatically includes the geometric
+  stiffness and its coupling with the corotational projector.
+- `cora_kg(...)`: analytic initial stress matrix of the local
+  Green-Lagrange membrane energy,
+  `K_g = ∫ Gᵀ S(N) G dA`, with `G` the local translation
+  gradient matrix and `S(N)` built from the membrane forces
+  `N = (Nx, Ny, Nxy)` of the prestressed state, mapped to the
+  global DOFs with the linear transformation `tmg` (NOT the
+  corotational projector: linear buckling is a linearization
+  about the small-strain reference state, and the left-hand
+  stiffness matrix of the eigenproblem is the linear one).
 
 Hook-up for US45:
 
 - `e_c3d_us45.f` (tangent): NLGEOM branch computes the corotational
-  consistent tangent; linear path unchanged.
+  consistent tangent; linear path unchanged. `*BUCKLE` steps fill
+  the buckling matrix (see below); coriolis is still rejected.
 - `resultsmech_us45.f` (residual/strains): NLGEOM branch uses the
   corotated frame and local displacements; `f_int` via `cora_fint`;
   linear path unchanged.
 
-Known limitations: no stress-geometric stiffness (K_g, so no
-snap-through/buckling), first-order (engineering) rotations per
-increment, no material nonlinearity, buckling/coriolis/contact
-still rejected.
+Linear buckling (`*BUCKLE`): with `buckling=1` the element
+receives the buckling-load stresses in `stx` (written there by
+`resultsmech_us45` during the linear static calculation which
+`arpackbu` performs for the loads of the buckling step). The
+element takes the element mean of the 12 stored values,
+thickness integrates it (`N = h σ`) and assembles
+`sm = − tmgᵀ K_g tmg` (CalculiX convention: the buckling matrix
+is the *negative* of the classical stress stiffness). In the
+buckling pass `s` must NOT be filled: `mafillsmmain` *adds* the
+matrices of the buckling pass to the ones of the preceding
+(buckling=0) pass, so a non-zero `s` would double the stiffness
+matrix and double all buckling factors. Note that `vold` is zero
+in the buckling pass — the prestress geometry is not available.
+
+Known limitations: first-order (engineering) rotation
+accumulation per increment, no material nonlinearity, no
+coriolis, no contact for user elements. Snap-through points can
+be represented in the residual (limit points exist in the
+equilibrium path) but load-controlled analyses cannot pass
+them: use displacement control.
+
+14. **The buckling reference load is the load of the `*BUCKLE`
+    step.** Loads (`*CLOAD`, ...) do NOT survive into subsequent
+    steps; a load defined only in a preceding `*STATIC` step is
+    absent in the buckling pass and the buckling matrix is
+    garbage. Always define the buckling load inside the
+    `*BUCKLE` step itself (cf. `test/beamb.inp`). `arpackbu`
+    runs a linear static calculation for those loads and stores
+    the stresses in `stx` (`vold` is zero in that pass).
+
+15. **In the buckling pass (`buckling=1`) an element must only
+    fill `sm`.** `mafillsmmain` *accumulates* (`+=`) the
+    matrices of the buckling pass onto the ones of the previous
+    pass; a non-zero `s` doubles the stiffness matrix and with
+    it all buckling factors. The buckling matrix goes into
+    `sm` (the mass slot) with the sign convention
+    `sm = -int sigma w,i w,j` (the negative of the classical
+    stress stiffness).
+
+16. **Forces applied to shell nodes of expanded elements are
+    doubled.** A `*CLOAD` on an S8/S8R node acts on both
+    expanded (offset) nodes: the resulting force is 2F. Apply
+    half the force (or use `*DLOAD`) when mixing expanded
+    shells with user elements in the same model.
+
+17. **Watch the deck orientation.** A strip modeled with nodes
+    (x, 0, y) lies in the x-z plane: dof 2 (y) is then the
+    shell normal. Constraining "v" everywhere accidentally
+    suppresses all out-of-plane deformation (buckling becomes
+    invisible, eigenvalues huge). Keep shells in the x-y plane
+    (nodes (x, y, 0)) so that dof 3 is the normal, as in all
+    `test/us45nl*` decks.
+
+
 
 ## 3. Validation benchmarks (test/us45nl*.inp)
 
@@ -172,7 +246,21 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nltwist` | twisted beam 90° (MacNeal & Harder), scaled load | tip uy=0.164 | S8R 0.156 (-5%) |
 | `us45nlrightangle` | right angle cantilever (Belytschko & Hsieh) | tip ux=-9.38 | S8R -9.66 (+3%) |
 | `us45nlannulus` | slit annular plate (Simo & Fox) | end uz=±7.9 | S8R ±9.1 (-14%) |
-| `us45nlvlasov` | non-uniform (Vlasov) torsion of an open semicircular section, end torque | phi(L)=0.8247 | S8R NLGEOM 0.8231 (+0.2%) |
+| `us45nlvlasov` | non-uniform (Vlasov) torsion of an open semicircular section, end torque | phi(L)=0.8220 | S8R NLGEOM 0.8231 (-0.13%) |
+| `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0495, 4.249, 9.757 | analytic 1x, 4x, 9x (+2.1% at 20x2, +0.9% at 40x2); S8R 1.0280 |
+| `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3169 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
+| `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.512 P_cr, softening branch | S8R within 0.3% along the whole path |
+
+**Note on the reference results:** the local Green-Lagrange
+membrane correction is part of the NLGEOM residual of *all*
+analyses, so enabling it changed the earlier reference results
+by the physical amount of the geometric term: roll-up is
+unchanged to roundoff (max 8e-11), L-shaped/twist/right-angle
+change by less than 1.5e-3 (relative, on a minor component),
+annulus by 0.2% and Vlasov by 0.2% on the tip values (both have
+finite membrane stresses, so the correction is real; the
+US45-S8R agreement of the Vlasov case improves from +0.19% to
+-0.13%). The `.dat.ref` files were regenerated accordingly.
 
 The Vlasov case deserves a comment. In the *linear* regime the US45
 model converges to the analytic Vlasov solution (shear center at
@@ -203,3 +291,92 @@ US45 3-40 s per case; the equivalent-convergence S8R meshes run
 projector/tangent (approx. 50 kinematic evaluations per element
 per assembly); an analytic projector/tangent is the natural
 follow-up optimization.
+
+## 4. What a shell element must provide for geometric nonlinearity
+
+A short checklist, distilled from this work, of the properties a
+flat shell element (and its driver hook-up) must have for
+geometrically nonlinear analyses to be *correct* — not merely to
+converge. Written for anyone adding another element (US3, a new
+quadratic shell, ...) on top of `cora2d.f`.
+
+**Objectivity / rigid-body invariance.**
+A pure translation or rotation of the element must produce
+exactly zero internal force, at any rotation magnitude. Test:
+apply a 30-90 degree rigid rotation to a stressed element and
+check f_int ~ 0 (roundoff). In the corotational approach this
+is automatic if u_loc is extracted with the *same* frame used
+for the projector; the failure mode of skipping it is spurious
+forces ~ theta * K * u that scale with the load.
+
+**Conservative internal force.**
+The residual must be the gradient of a potential: f = dU/du.
+For the corotational formulation this means f_int = P^T f_loc,
+NOT tmg^T f_loc — the transformed force is not the transformed
+gradient. A non-conservative residual shows up as Newton
+converging to a state that is not equilibrium of the
+discretized model (or not converging at all for thin shells).
+
+**Consistent tangent.**
+The tangent must be the exact derivative of the residual
+(possibly by numerical differentiation, as done here). A
+"reasonable" tangent (e.g. tm^T K_loc tm) loses the quadratic
+Newton rate; with cutbacks the analysis may still finish, but
+slowly and unreliably near limit points.
+
+**Initial stress (geometric) stiffness — in BOTH residual and
+tangent.**
+Softening/hardening comes from the second-order terms of the
+local strain measure (von Karman / Green-Lagrange). Without
+them in the *residual*, the analysis cannot soften and
+buckling does not exist; without them in the *tangent*,
+Newton crawls near critical points. The safest architecture is
+the one used here: define a local correction energy U_geo,
+derive f_geo analytically (exact gradient), and obtain the
+tangent by differentiating the complete residual.
+
+**Rotation parametrization.**
+Rotations must be handled as first-order-per-increment
+engineering rotations only if the increments stay small;
+large-frame rotations need the pseudo-rotation psi of the
+element frame subtracted (cora_psi) and a robust extraction
+(quaternions, correct up to 180 degrees). Path dependence of
+the rotation update is O(increment^2): check that halving the
+increment does not change the answer materially.
+
+**Drilling DOF.**
+The in-plane rotational DOF has no strain energy: it must be
+regularized (US45 adds K/10^4 on the diagonal) but never
+loaded — moments about the normal (e.g. Mx on a faceted tube)
+hit a nearly singular stiffness. Load with force couples
+instead, and check that the regularization does not pollute
+the results (it must stay << the smallest physical stiffness).
+
+**Shear/membrane locking.**
+Nonlinear shell benchmarks are bending dominated; an element
+that locks (full integration of the transverse shear) is stiff
+by factors, and the error compounds with the geometric terms.
+US45 uses ANS shear; a new element should be checked on the
+roll-up (pure bending) before any nonlinear claim.
+
+**Load application.**
+Concentrated loads must be statically equivalent to the
+intended resultant (pure torque on open sections: smooth
+self-equilibrated couples, NOT end-concentrated pairs — see
+pitfall 11) and applied on dofs that exist (no drilling, no
+moments on expanded shell nodes — see pitfalls 2 and 16).
+
+**Solver interface.**
+NLGEOM: the element must fill the tangent (s) in mafillsm and
+the residual in results (calcul_fn hook), and honor
+iperturb(1)=-1 (elastic first-increment path). Buckling: only
+sm in the buckling pass, sign -sigma w,i w,j, stresses read
+from stx (pitfalls 14-15). Limit points require displacement
+control; a load-controlled step simply fails there (that is
+correct behavior, not a bug).
+
+**Regression discipline.**
+Any change to the strain measure changes all reference results
+by the physical amount of the change; quantify it (dominant
+components, not the 1e-9 noise) and regenerate the references
+with the reason recorded.

@@ -227,7 +227,8 @@
      &     t1g(2,*),temp_grad0,temp_grad,dett,dettt,tmg(24,24),ueg(24),
      &     gpthick(3,2),aa,alp(3),pgauss(3),Dm(3,3),Db(3,3),Ds(2,2),
      &     Ethm(3),Ethf(3),tau(2),Smf(3),ti,ftherm(24),Kshell(24,24),
-     &     kdmax,Kb(24,24),Ks(24,24),fintg(24),xg0(4,3),uloc(24)
+     &     kdmax,Kb(24,24),Ks(24,24),fintg(24),xg0(4,3),uloc(24),
+     &     yloc(4,3)
      &     ,vl6(6,4)
 !     
 !     gauss points 2x2
@@ -320,7 +321,7 @@
             vl6(j,k)=vl(j,k)
           enddo
         enddo
-        call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc)
+        call cora_setup(xg,xg0,vl6,nope,tm,tmg,x,uloc,yloc)
         ushell(1:24)=uloc(1:24)
         xloc0=.true.
       else
@@ -554,7 +555,7 @@
 !     corotational internal force: derivative of the local strain
 !     energy in the corotated frame (conservative formulation)
 !
-          call cora_fint(xg,xg0,vl6,nope,Kshell,fintg)
+          call cora_fint(xg,xg0,vl6,nope,Kshell,Dm,fintg)
         else
           Kshell=matmul(matmul(transpose(tmg),Kshell),(tmg))
           fintg=matmul(Kshell,ueg)
