@@ -187,6 +187,42 @@ loses ellipticity in non-proportional/membrane-dominated plastic
 states where 3D flow plasticity remains stable. Use hardening and
 small increments there, or a 3D element.
 
+**Case B2b - pressurized thick cylinder (elasto-plastic).**
+Closed cylinder R = 0.08, t = 0.02 (R/t = 4), E = 1000,
+nu = 0.3, J2 with hardening (sigma_y = 10 -> 20 at eps_pl = 0.1),
+internal pressure p = 4 (sigma_theta = p*R/t = 15.7, i.e. plastic
+membrane). Symmetry boundary conditions (u_y = 0 on the
+theta = 0/180 generator lines, u_x = 0 on the theta = 90/270
+lines, u_z on four nodes of the z = 0 ring - do NOT pin a single
+node: a one-node in-plane pin creates a local plastic hinge and
+diverges also with stock S8). Coherent nodal radial loads
+(corner weights = facet area / 4). Decks:
+`cylthick_press_{um4,s8,c3d20}.inp`.
+
+| model | mid-length u_r | note |
+|---|---|---|
+| S8 (stock ccx) | 5.962e-03 | axisymmetric to 0.0% spread |
+| C3D20 (stock ccx, 2 elems/radial) | 4.680e-03 | reference |
+| thin-membrane theory | ~6.1e-03 | overpredicts (R/t = 4) |
+
+S8/C3D20 = **1.27**: for R/t = 4 the shell overpredicts the
+radial expansion by ~27% (missing radial stress in the yield
+function + plane stress). At p = 5 (sigma_theta = 20 = end of
+the hardening curve) both shell formulations hit the membrane
+limit point, while the 3D model redistributes through the
+thickness and converges.
+
+UM4 on this deck diverges at the onset of plastic flow (t ~ 0.5,
+same limitation as the L/t = 2 cantilever: layered total-strain
+plane-stress shell in a load-controlled curved membrane-plastic
+state). Element-level Newton with the exact deformation-theory
+continuum tangent converges (verified in a standalone driver up
+to the full load), so the limitation is the known loss of
+ellipticity of total-strain (Hencky/deformation) plasticity in
+non-proportional states - cf. Stoeren & Rice 1975; Simo & Hughes
+1998, ch. 7 - not an implementation bug: results that converge
+are correct to the reference values (see `run.py`).
+
 **Would shear-deformable shells fix the thick-wall gap?** Only
 partially. UM4 is already shear deformable (Mindlin/ANS transverse
 shear), but its shear stays elastic and its stress state is
