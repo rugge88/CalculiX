@@ -268,33 +268,35 @@
 !
 !     ---------------------------------------------------------------
 !     cora_om: exact relative rotation vector of a nodal rotation
-!     th with respect to the frame rotation psi:
+!     th with respect to the frame rotation, in matrix form:
 !
-!        om = axial( exp(th^) exp(-psi^) )
+!        om = axial( exp(th^) qm^T ),   qm = tm^T tm0
 !
 !     This is the finite rotation composition of the corotational
 !     local rotation (first order: om = th - psi). The nodal total
 !     rotation is interpreted through the exponential map, so the
 !     extraction is geometrically exact within the increment.
+!     Working with the frame rotation MATRIX (and not with its
+!     rotation vector psi) keeps the map continuous when the frame
+!     rotation crosses 180 degrees: the physical composition is
+!     unaffected, but a rotation VECTOR representation of psi jumps
+!     by 2*pi there, which would make the residual derivatives
+!     discontinuous.
 !
-      SUBROUTINE cora_om(th,psi,om)
+      SUBROUTINE cora_om(th,qm,om)
 !
       IMPLICIT NONE
 !
       INTEGER i,j,k
-      REAL*8 th(3),psi(3),om(3)
-      REAL*8 rt(3,3),rp(3,3),r(3,3),mps(3)
+      REAL*8 th(3),qm(3,3),om(3)
+      REAL*8 rt(3,3),r(3,3)
 !
       call cora_expn(th,rt)
-      do i=1,3
-         mps(i)=-psi(i)
-      enddo
-      call cora_expn(mps,rp)
       do i=1,3
          do j=1,3
             r(i,j)=0.d0
             do k=1,3
-               r(i,j)=r(i,j)+rt(i,k)*rp(k,j)
+               r(i,j)=r(i,j)+rt(i,k)*qm(j,k)
             enddo
          enddo
       enddo
@@ -383,7 +385,7 @@
       INTEGER nn,i,k
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),uloc(6*nn),yloc(4,3)
-      REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),psi(3),th(3),om(3)
+      REAL*8 tm0(3,3),cd(3),c0(3),dg(3),ddv(3),th(3),om(3),qm(3,3)
 !
 !     reference and current element frame
 !
@@ -391,9 +393,15 @@
       call cora_axes(xd,nn,tm)
       call cora_tmg(tm,nn,tmg)
 !
-!     relative frame rotation (global components)
+!     relative frame rotation as a MATRIX (rotation-vector
+!     representations jump at 180 degrees, the matrix does not)
 !
-      call cora_psi(tm,tm0,psi)
+      do i=1,3
+         do k=1,3
+            qm(i,k)=tm(1,i)*tm0(1,k)+tm(2,i)*tm0(2,k)
+     &           +tm(3,i)*tm0(3,k)
+         enddo
+      enddo
 !
 !     centroids of the deformed and the reference configuration
 !
@@ -416,9 +424,9 @@
          enddo
 !
 !     exact relative rotation of the node with respect to the
-!     frame: om = axial(exp(th^) exp(-psi^)) (first order: th-psi)
+!     frame: om = axial(exp(th^) qm^T) (first order: th-psi)
 !
-         call cora_om(th,psi,om)
+         call cora_om(th,qm,om)
 !
 !     reference geometry in the reference frame (constant)
 !
@@ -542,17 +550,22 @@
       INTEGER nn,i,j,k,m,c,p,i1,i2,c2
       REAL*8 xd(4,3),x0(4,3),vl(6,4)
       REAL*8 uloc(6*nn),proj(6*nn,6*nn)
-      REAL*8 tm(3,3),tm0(3,3),psi(3),th(3),dg(3),ddv(3),cd(3),c0(3)
+      REAL*8 tm(3,3),tm0(3,3),th(3),dg(3),ddv(3),cd(3),c0(3),qm(3,3)
       REAL*8 xloc(4,3),nv(3),d1(3),w1(3)
       REAL*8 a(3),b(3),sk(3,3),jv(3,3),jn(3,3),jd(3,3),jw(3,3)
       REAL*8 je1(3,3),je2(3,3),gv(3),cc(3)
-      REAL*8 dt(3,3,3,4),jpsi(3,3,4),wc(3,3),om(3),jp(3,3),vv(3)
-      REAL*8 omi(3,4),jl(3,3),jr(3,3),mi(3,3,4),ni(3,3,4),qi(3,3,4)
+      REAL*8 dt(3,3,3,4),omv(3,3,4),wc(3,3),om(3),vv(3)
+      REAL*8 omi(3,4),jl(3,3),jr(3,3),ai(3,3,4),ni(3,3,4)
       REAL*8 dn,dw,dd,de1,dij
 !
       call cora_axes(x0,nn,tm0)
       call cora_axes(xd,nn,tm)
-      call cora_psi(tm,tm0,psi)
+      do i=1,3
+         do k=1,3
+            qm(i,k)=tm(1,i)*tm0(1,k)+tm(2,i)*tm0(2,k)
+     &           +tm(3,i)*tm0(3,k)
+         enddo
+      enddo
 !
       do k=1,3
          cd(k)=0.d0
@@ -573,7 +586,7 @@
             ddv(k)=xd(i,k)-cd(k)
             th(k)=vl(3+k,i)
          enddo
-         call cora_om(th,psi,omi(1,i))
+         call cora_om(th,qm,omi(1,i))
          do k=1,3
             xloc(i,k)=tm0(k,1)*dg(1)+tm0(k,2)*dg(2)
      &           +tm0(k,3)*dg(3)
@@ -719,12 +732,11 @@
             enddo
          enddo
 !
-!        psi sensitivity: for each coordinate direction c the
-!        spatial increment of the relative rotation is obtained
-!        from Dt_c^T tm, and the Lie algebra increment follows from
-!        the inverse left Jacobian J_l(psi)^-1
+!        frame rotation sensitivity: for each coordinate direction
+!        c the spatial increment of the relative frame rotation is
+!        vee(Dt_c^T tm) (matrix form, branch free); the rotation
+!        blocks below apply -J_r(om)^-1 to it
 !
-         call cora_jacob(psi,1.d0,jp)
          do c=1,3
             do i=1,3
                do j=1,3
@@ -735,49 +747,35 @@
                   wc(i,j)=dd
                enddo
             enddo
-            om(1)=0.5d0*(wc(3,2)-wc(2,3))
-            om(2)=0.5d0*(wc(1,3)-wc(3,1))
-            om(3)=0.5d0*(wc(2,1)-wc(1,2))
-            call cora_sol3(jp,om,vv)
-            do m=1,3
-               jpsi(m,c,p)=vv(m)
-            enddo
+            omv(1,c,p)=0.5d0*(wc(3,2)-wc(2,3))
+            omv(2,c,p)=0.5d0*(wc(1,3)-wc(3,1))
+            omv(3,c,p)=0.5d0*(wc(2,1)-wc(1,2))
          enddo
       enddo
 !
 !     exact rotation blocks per node i:
 !        d om / d theta_i = J_l(om)^-1 J_l(theta)
-!        d om / d psi    = -J_r(om)^-1 J_l(psi)
-!     (parameter Jacobians; the psi chain uses the jpsi columns)
+!        d om / d x       = -J_r(om)^-1 vee(Dt_c^T tm)
+!     (parameter Jacobians)
 !
-      call cora_jacob(psi,1.d0,jp)
       do i=1,nn
          do k=1,3
             th(k)=vl(3+k,i)
          enddo
          call cora_jacob(omi(1,i),1.d0,jl)
-         call cora_inv3(jl,mi(1,1,i))
+         call cora_inv3(jl,jr)
          call cora_jacob(th,1.d0,jl)
          do k=1,3
             do m=1,3
                dd=0.d0
                do c=1,3
-                  dd=dd+mi(k,c,i)*jl(c,m)
+                  dd=dd+jr(k,c)*jl(c,m)
                enddo
                ni(k,m,i)=dd
             enddo
          enddo
          call cora_jacob(omi(1,i),-1.d0,jr)
-         call cora_inv3(jr,jl)
-         do k=1,3
-            do m=1,3
-               dd=0.d0
-               do c=1,3
-                  dd=dd+jl(k,c)*jp(c,m)
-               enddo
-               qi(k,m,i)=dd
-            enddo
-         enddo
+         call cora_inv3(jr,ai(1,1,i))
       enddo
 !
 !     assemble the projector blocks
@@ -803,11 +801,11 @@
                   do m=1,3
                      vv(m)=0.d0
                      do c2=1,3
-                        vv(m)=vv(m)+qi(m,c2,i)*jpsi(c2,c,j)
+                        vv(m)=vv(m)-ai(m,c2,i)*omv(c2,c,j)
                      enddo
                   enddo
                   do m=1,3
-                     dd=dd+dt(k,m,c,j)*omi(m,i)-tm(k,m)*vv(m)
+                     dd=dd+dt(k,m,c,j)*omi(m,i)+tm(k,m)*vv(m)
                   enddo
                   proj(6*(i-1)+3+k,6*(j-1)+c)=dd
                   dd=0.d0
