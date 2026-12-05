@@ -208,9 +208,11 @@
       character*80 matname(*),amat
       character*81 tieset(3,*)
 !
+      integer um4pl_active
       integer konl(26),nelemload(2,*),nbody,nelem,mi(*),kon(*),
-     &  ielprop(*),index,mattyp,ithermal,iperturb(*),nload,idist,
-     &  i,j,k,i1,nmethod,kk,nelcon(2,*),nrhcon(*),nalcon(2,*),
+     &  ielprop(*),index,mattyp,iperturb(*),nload,idist,
+     &  ithermal(*),i,j,k,i1,nmethod,kk,nelcon(2,*),nrhcon(*),
+     &  nalcon(2,*),
      &  ielmat(mi(3),*),ielorien(mi(3),*),ipkon(*),indexe,
      &  ntmat_,nope,norien,ihyper,iexpl,kode,imat,iorien,istiff,
      &  ncmat_,intscheme,istep,iinc,ipompc(*),nodempc(3,*),
@@ -228,13 +230,15 @@
      &  plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(24,24),
      &  a,xi11,xi12,xi22,xk,e1(3),offset1,offset2,y1,y2,y3,z1,z2,z3,
-     &  sg(24,24), h, Dm(3,3),q1,Nrs(4), dNr(4), dNs(4),x(4,3), xc(3),
+     &  sg(24,24), h, Dm(3,3),q1,dd,
+     &  Nrs(4), dNr(4), dNs(4),x(4,3), xc(3),
      &  Jm(2,2), xg(4,3), invJm(2,2), detinvJm, detJm, dNx(4), dNy(4),
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
      &  m_3t(6,6), N_u(6,24),Mshell(24,24),gpthick(3,2),dett,dettt,
      &  Qin(3,3),Qs(2,2),Qinavg(3,3),Qsavg(2,2),wmax,zres,
-     &  elcon(0:ncmat_,ntmat_,*)
+     &  elcon(0:ncmat_,ntmat_,*),uegpl(24),ushpl(24),Vnpl(4,3),
+     &  ETpl(3,12,4),gampl(4)
       logical mitcmem,warped
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
@@ -369,7 +373,8 @@
       !
       kode=nelcon(1,imat)
       !
-      if(kode.eq.2) then
+      if(kode.eq.2.or.kode.eq.-51) then
+!        kode = -51: isotropic elastic with *PLASTIC
          mattyp=1
       else
          mattyp=0
@@ -378,6 +383,10 @@
       !     material data and local stiffness matrix
       !     
       istiff=0
+      if(ithermal(1).eq.0) then
+        t0l=0.d0
+        t1l=0.d0
+      endif
       do jjj = 1,3  ! workaround for thermals
         call materialdata_me(elcon,nelcon,rhcon,nrhcon,alcon,nalcon,
      &     imat,amat,iorien,coords,orab,ntmat_,stiff,rho,
@@ -420,13 +429,81 @@
       !
       ! stiffness and mass matrix
       !
+      mitcmem = .true.
+      if(lakonl(4:4).eq.'C') mitcmem = .false.
+!
+!     elastoplastic (total-strain J2, layered) path: needs the
+!     current displacements; *PLASTIC card present
+!
+      if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        if(ithermal(1).ne.0) then
+          write(*,*) '*ERROR in e_c3d_um4: thermal loading not'
+          write(*,*) '       supported with plasticity for UM4'
+          call exit(201)
+        endif
+        do i=1,4
+          do j=1,6
+            uegpl(j+(i-1)*6)=vold(j,konl(i))
+          enddo
+        enddo
+        if(warped) then
+          E=elcon(1,1,imat)
+          un=elcon(2,1,imat)
+          call um4w_dirs(xg,konl,Vnpl)
+          call um4pl_Kw(xg,Vnpl,h,uegpl,E,un,Qs,mitcmem,
+     &         plicon,nplicon,npmat_,ntmat_,imat,Kshell)
+          call um4w_mass(xg,h,rho,Mshell,konl)
+        else
+          do i=1,4
+            do j=1,3
+              ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
+     &             +tm(j,2)*vold(2,konl(i))
+     &             +tm(j,3)*vold(3,konl(i))
+              ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
+     &             +tm(j,2)*vold(5,konl(i))
+     &             +tm(j,3)*vold(6,konl(i))
+            enddo
+          enddo
+          call um4_center(x,gampl)
+          call um4_tri_et(x,gampl,ETpl)
+          E=elcon(1,1,imat)
+          un=elcon(2,1,imat)
+          call um4pl_Kf(x,ETpl,h,ushpl,E,un,plicon,nplicon,
+     &         npmat_,ntmat_,imat,Kshell)
+          call um4_Ks(x,Ds,Ks)
+          Kshell=Kshell+Ks
+          kdmax=0.d0
+          do k=1,24
+            if(kdmax.lt.dabs(Kshell(k,k)))
+     &           kdmax=dabs(Kshell(k,k))
+          enddo
+          Kshell(6,6)=kdmax/10000.d0
+          Kshell(12,12)=kdmax/10000.d0
+          Kshell(18,18)=kdmax/10000.d0
+          Kshell(24,24)=kdmax/10000.d0
+          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
+          call us4_M(x,h,rho,Mshell)
+        endif
+        dd=0.d0
+        do i=1,24
+          do j=1,24
+            if(dd.lt.dabs(Kshell(i,j))) dd=dabs(Kshell(i,j))
+          enddo
+        enddo
+        do i=1,ndof*nope
+          do j=1,ndof*nope
+            s(i,j)=Kshell(i,j)
+            sm(i,j)=Mshell(i,j)
+          enddo
+        enddo
+        return
+      endif
+!
       if(warped) then
 !
 !       covariant shell formulation with per-node directors
 !       (dof are global translations and rotations)
 !
-        mitcmem = .true.
-        if(lakonl(4:4).eq.'C') mitcmem = .false.
         Qinavg = 0.5d0*Qinavg
         Qsavg = 0.5d0*Qsavg
         call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)

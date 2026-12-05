@@ -353,6 +353,43 @@ def run_deck_cached(workdir, deck):
     return _cache[key]
 
 
+# Elastoplastic cantilever strip (flat, displacement control): the
+# tip is pushed far beyond the elastic limit (delta = -1.5, elastic
+# yield at delta ~ 0.667), so a plastic hinge forms at the clamp and
+# the tip reaction force must plateau at the plastic limit load
+# P = Mp/L = sigma_y * b * t^2 / (4 L) = 2.5e-05
+# (sigma_y = 10, b = 0.1, t = 0.01, L = 1, perfect plasticity).
+# The layered (5-point Simpson) section gives ~4% overshoot.
+def plast_tip_force(workdir, deck):
+    name = os.path.splitext(os.path.basename(deck))[0]
+    run_deck_cached(workdir, deck)
+    dat = os.path.join(workdir, name + ".dat")
+    blocks = []
+    cur = None
+    for line in open(dat):
+        if "forces (fx,fy,fz) for set TIP" in line:
+            cur = []
+            blocks.append(cur)
+        elif cur is not None and line.strip() and not line.startswith(" "):
+            pass
+        elif cur is not None:
+            p = line.split()
+            if len(p) == 4:
+                try:
+                    cur.append([float(x) for x in p[1:]])
+                except ValueError:
+                    pass
+    if not blocks or not blocks[-1]:
+        raise RuntimeError("no TIP reaction block found")
+    return sum(v[2] for v in blocks[-1])
+
+
+case("Plastic strip N=32x4 tip force plateau",
+     "strip_plast_um4_n32x4.inp",
+     lambda w: plast_tip_force(w, "strip_plast_um4_n32x4.inp"),
+     -2.5e-05, "plastic limit Mp/L = sigma_y*b*t^2/(4L)", 0.10)
+
+
 def main():
     failed = 0
     with tempfile.TemporaryDirectory() as tmp:
