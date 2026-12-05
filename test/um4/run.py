@@ -333,6 +333,58 @@ case("Clamped cyl t=0.001 max radial u (bounded)",
      0.33, "ASDShellQ4 N=16 (same oscillation, 0.91)", 0.0,
      lo=0.05, hi=1.5)
 
+# Cross-element check UM4 vs native S8 (expanded C3D20, 3D J2 flow
+# plasticity): thin cantilever strip in plastic bending with
+# linear hardening (sigma_y = 10, H = 100), tip delta = -1.5 (far
+# beyond the elastic limit delta_y ~ 0.667). Mechanically
+# equivalent for thin shells: both reduce to the same layered
+# plane-stress sections. Metric: mid-span deflection at x = L/2
+# (tip is prescribed, so the interior solution carries the
+# information); the two formulations must agree within 10%.
+def mid_uz_at(workdir, deck, xfrac, is8):
+    frd = run_deck_cached(workdir, deck)
+    blocks = []
+    ind = False
+    out = None
+    for line in open(frd):
+        if "DISP" in line and line.startswith(" -4"):
+            if out is not None:
+                blocks.append(out)
+            out = {}
+            ind = True
+            continue
+        if ind and line.startswith(" -3"):
+            ind = False
+            continue
+        if ind and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+            out[int(m.group(1))] = [float(x) for x in nums[:3]]
+    if out:
+        blocks.append(out)
+    d = blocks[-1]
+    coords = deck_nodes(deck)
+    L = max(c[0] for c in coords.values())
+    nid = min(coords, key=lambda k: abs(coords[k][0] - xfrac * L)
+              + abs(coords[k][1]))
+    if is8:
+        nid = len(coords) + 1 + 3 * (nid - 1) + 1
+    return d[nid][2]
+
+
+def bend_cross_ratio(workdir):
+    u = mid_uz_at(workdir, "bendpl_um4_n32x4.inp", 0.5, False)
+    s = mid_uz_at(workdir, "bendpl_s8_n32x4.inp", 0.5, True)
+    return s / u
+
+
+case("Plastic bending thin: S8/UM4 mid-span uz ratio",
+     "bendpl_um4_n32x4.inp",
+     lambda w: bend_cross_ratio(w),
+     1.0, "native S8 (3D J2), same deck, L/t = 100", 0.0,
+     lo=0.90, hi=1.10)
+
+
 def first_frequency(frd):
     """First eigenfrequency (rad/time) from the .dat next to the .frd."""
     dat = os.path.splitext(frd)[0] + ".dat"

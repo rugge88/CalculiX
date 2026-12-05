@@ -92,14 +92,17 @@
 !     plane-stress J2 radial return on total strain
 !     eps = [exx, eyy, gxy] (local frame, engineering shear)
 !     out: sig = [sxx, syy, txy], consistent tangent Ct(3,3)
-      subroutine um4pl_eps(eps,E,un,plicon,nplicon,npmat_,ntmat_,
-     &     imat,sig,Ct)
+!     stress state for a given total strain (plane stress):
+!     elastic trial, radial return for deformation theory;
+!     returns the plane-stress stress and the elastic trial
+!     magnitude qt (0 if elastic: q <= sigma_y0)
+      subroutine um4pl_sig(eps,E,un,plicon,nplicon,npmat_,ntmat_,
+     &     imat,sig,qt)
       implicit none
       integer nplicon(0:ntmat_,*),imat,npmat_,ntmat_
       real*8 eps(3),E,un,plicon(0:2*npmat_,ntmat_,*)
-      real*8 sig(3),Ct(3,3)
+      real*8 sig(3),qt
       real*8 Ce(3,3),q,c,cq,cl,ch,epspl,sy,slope
-      real*8 n1,n2,n3,ndd,b1,b2,b3,dd,gh
       integer i,j,k
 !
       do i=1,3
@@ -128,13 +131,10 @@
       call um4pl_yval(plicon,nplicon,npmat_,ntmat_,imat,0.d0,sy,
      &     slope)
       if(q.le.sy.or.q.le.0.d0) then
-        do i=1,3
-          do j=1,3
-            Ct(i,j)=Ce(i,j)
-          enddo
-        enddo
+        qt=0.d0
         return
       endif
+      qt=q
 !
 !     solve c*q = sy(epspl) with epspl = (1-c)*q/E by bisection
 !     on c in (0,1] (radial return, exact for deformation theory)
@@ -153,16 +153,72 @@
         endif
       enddo
       c=0.5d0*(cl+ch)
-      epspl=(1.d0-c)*q/E
-      call um4pl_yval(plicon,nplicon,npmat_,ntmat_,imat,epspl,
-     &     sy,slope)
-!
       do i=1,3
         sig(i)=c*sig(i)
       enddo
+      return
+      end
 !
-!     elastoplastic consistent-type tangent:
-!     Ct = Ce - (Ce n)(n^T Ce)/(n^T Ce n + H')
+!     stress and tangent for a given total strain (plane stress).
+!     The stress is the exact total-strain (deformation theory)
+!     radial return. The tangent is the incremental-theory
+!     consistent tangent evaluated at the returned stress:
+!     Ct = Ce - (Ce n)(n^T Ce)/(n^T Ce n + H').
+!     It is positive semi-definite (robust for Newton even for
+!     perfect plasticity, where the exact deformation-theory
+!     tangent is singular in the flow direction) and used as a
+!     quasi-Newton tangent for the total-strain functional; the
+!     equilibrium is governed by the exact B^T sigma internal
+!     force, so converged results do not depend on the tangent.
+      subroutine um4pl_eps(eps,E,un,plicon,nplicon,npmat_,ntmat_,
+     &     imat,sig,Ct)
+      implicit none
+      integer nplicon(0:ntmat_,*),imat,npmat_,ntmat_
+      real*8 eps(3),E,un,plicon(0:2*npmat_,ntmat_,*)
+      real*8 sig(3),Ct(3,3)
+      real*8 Ce(3,3),qt,epspl,sy,slope,q
+      real*8 n1,n2,n3,ndd,b1,b2,b3,dd,gh
+      integer i,j
+!
+      do i=1,3
+        do j=1,3
+          Ce(i,j)=0.d0
+        enddo
+      enddo
+      Ce(1,1)=E/(1.d0-un*un)
+      Ce(2,2)=Ce(1,1)
+      Ce(1,2)=un*Ce(1,1)
+      Ce(2,1)=Ce(1,2)
+      Ce(3,3)=0.5d0*(1.d0-un)*Ce(1,1)
+!
+      call um4pl_sig(eps,E,un,plicon,nplicon,npmat_,ntmat_,imat,
+     &     sig,qt)
+      if(qt.le.0.d0) then
+        do i=1,3
+          do j=1,3
+            Ct(i,j)=Ce(i,j)
+          enddo
+        enddo
+        return
+      endif
+!
+!     hardening slope at the returned state
+      epspl=(qt-dsqrt(sig(1)*sig(1)+sig(2)*sig(2)-sig(1)*sig(2)
+     &     +3.d0*sig(3)*sig(3)))/E
+      call um4pl_yval(plicon,nplicon,npmat_,ntmat_,imat,epspl,
+     &     sy,slope)
+      q=dsqrt(sig(1)*sig(1)+sig(2)*sig(2)-sig(1)*sig(2)
+     &     +3.d0*sig(3)*sig(3))
+      if(q.le.0.d0) then
+        do i=1,3
+          do j=1,3
+            Ct(i,j)=Ce(i,j)
+          enddo
+        enddo
+        return
+      endif
+!
+!     consistent-type tangent: Ct = Ce - (Ce n)(n^T Ce)/(n^T Ce n + H')
       n1=(2.d0*sig(1)-sig(2))/q
       n2=(2.d0*sig(2)-sig(1))/q
       n3=6.d0*sig(3)/q
