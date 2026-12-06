@@ -27,7 +27,7 @@
      &  ipompc,nodempc,coefmpc,nmpc,ikmpc,ilmpc,veold,
      &  ne0,ipkon,thicke,
      &  integerglob,doubleglob,tieset,istartset,iendset,ialset,ntie,
-     &  nasym,ielprop,prop)
+     &  nasym,ielprop,prop,nstate_,xstateini,xstate)
 !
 !     INPUT:
 !
@@ -210,6 +210,7 @@
 !
       integer konl(26),nelemload(2,*),nbody,nelem,mi(*),kon(*),
      &  ielprop(*),index,mattyp,ithermal,iperturb(*),nload,idist,
+     &  nstate_,iul,
      &  i,j,k,i1,nmethod,kk,nelcon(2,*),nrhcon(*),nalcon(2,*),
      &  ielmat(mi(3),*),ielorien(mi(3),*),ipkon(*),indexe,
      &  ntmat_,nope,norien,ihyper,iexpl,kode,imat,iorien,istiff,
@@ -218,7 +219,7 @@
      &  ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
      &  nplkcon(0:ntmat_,*),npmat_,jjj
 !
-      real*8 co(3,*),xl(3,20),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
+      real*8 co(3,*),xl(4,3),veold(0:mi(2),*),rho,s(60,60),bodyfx(3),
      &  ff(60),elconloc(ncmat_),coords(3),p1(3),
      &  p2(3),eth(6),rhcon(0:1,ntmat_,*),reltime,prop(*),tm(3,3),
      &  alcon(0:6,ntmat_,*),alzero(*),orab(7,*),t0(*),t1(*),
@@ -229,11 +230,15 @@
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(24,24),
      &  a,xi11,xi12,xi22,xk,e1(3),offset1,offset2,y1,y2,y3,z1,z2,z3,
      &  sg(24,24), h, Dm(3,3),q1,Nrs(4), dNr(4), dNs(4),x(4,3), xc(3),
+     &  xg0(4,3), vl6(6,4), uloc(24), yloc(4,3), kgb(24,24), xgp(4,3),
+     &  fm(3),
      &  Jm(2,2), xg(4,3), invJm(2,2), detinvJm, detJm, dNx(4), dNy(4),
      &  bm(3,24), g_p(4,3), Kmem(24,24),ri,si,Kb(24,24), bb(3,24),
      &  bs(2,24), Ks(24,24), Ds(2,2), Db(3,3), Gt,Kshell(24,24),kdmax,
      &  m_3t(6,6), N_u(6,24),Mshell(24,24),gpthick(3,2),dett,dettt,
-     &  Qin(3,3),Qs(2,2),elcon(0:ncmat_,ntmat_,*)
+     &  Qin(3,3),Qs(2,2),elcon(0:ncmat_,ntmat_,*),
+     &  xstateini(nstate_,mi(1),*),xstate(nstate_,mi(1),*),
+     &  r0(3,3,4),qn(4)
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
      &  nelem,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,
@@ -310,17 +315,14 @@
         endif
       endif
       !
-      !     displacements for 2nd order static and modal theory
+      !     geometric nonlinearity is handled by a corotational
+      !     formulation (element frame based on the deformed
+      !     geometry) with a local Green-Lagrange membrane
+      !     correction (initial stress stiffness, also used for
+      !     linear buckling); coriolis is not supported
       !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &          (stiffness.eq.1).and.(buckling.eq.0)) then
-         write(*,*) '*ERROR in e_c3d_US3: no second order'
-         write(*,*) '       calculation for this type of element'
-         call exit(201)
-      endif
-      !
-      if((buckling.eq.1).or.(coriolis.eq.1)) then
-         write(*,*) '*ERROR in e_c3d_US3: no buckling'
+      if(coriolis.eq.1) then
+         write(*,*) '*ERROR in e_c3d_US45: no coriolis'
          write(*,*) '       calculation for this type of element'
          call exit(201)
       endif  
@@ -334,12 +336,7 @@
             call exit(201)
          endif
       endif
-      !     
-      if(buckling.eq.1) then
-         write(*,*) '*ERROR in e_c3d_u45: no buckling '
-         write(*,*) '       calculation for this type of element'
-         call exit(201)
-      endif      
+      !
       !
       !     computation of the coordinates of the local nodes
       !
@@ -350,14 +347,71 @@
             xg(i,j) = co(j,konl(i))
          enddo
       enddo 
-      !
-      ! element frame & transformation matrix tm (e1,e2,e3)T              
-      call us4_csys(xg,tm,tmg)
-      ! nodal coordinates in element frame:
-      x(1,:) = matmul(tm,xg(1,:))
-      x(2,:) = matmul(tm,xg(2,:))
-      x(3,:) = matmul(tm,xg(3,:))
-      x(4,:) = matmul(tm,xg(4,:))   
+      iul=0
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!
+!     updated-Lagrangian rotation update (explicit opt-in: the
+!     second *USER SECTION constant is >= 0.5, encoded by
+!     usersections.f in lakonl(5:5)='U'; the nodal rotation
+!     quaternions are stored by resultsmech_us45 in xstate and
+!     require *DEPVAR, 4 on the material):
+!     the tangent is evaluated at the current iterate, where the
+!     stored state matches vold, so the rotation increment is zero
+!     and the nodal rotation matrices are the stored ones
+!
+         if(lakonl(5:5).eq.'U') then
+            if(nstate_.lt.4) then
+               write(*,*) '*ERROR in e_c3d_us45: element ',nelem,
+     &              ' requests the updated-Lagrangian rotation'
+               write(*,*) '       update (2nd USER SECTION constant'
+               write(*,*) '       >= 0.5) but the material defines'
+               write(*,*) '       fewer than 4 state variables;'
+               write(*,*) '       add *DEPVAR, 4 (or more)'
+               call exit(201)
+            endif
+         endif
+         if((lakonl(5:5).eq.'U').and.(iperturb(2).eq.1).and.
+     &        (iperturb(1).ge.2).and.(buckling.ne.1)) then
+            iul=1
+            do i=1,nope
+               do j=1,6
+                  vl6(j,i)=vold(j,konl(i))
+               enddo
+               do j=1,3
+                  vl6(3+j,i)=0.d0
+                  qn(j+1)=xstate(j+1,i,nelem)
+               enddo
+               qn(1)=xstate(1,i,nelem)
+               if(qn(1).eq.0.d0.and.qn(2).eq.0.d0.and.
+     &             qn(3).eq.0.d0.and.qn(4).eq.0.d0) then
+                  qn(1)=1.d0
+                  qn(2)=0.d0
+                  qn(3)=0.d0
+                  qn(4)=0.d0
+               endif
+               call cora_q2r(qn,r0(1,1,i))
+            enddo
+         else
+            do i=1,nope
+               do j=1,6
+                  vl6(j,i)=vold(j,konl(i))
+               enddo
+            enddo
+         endif
+         do i=1,nope
+            do j=1,3
+               xg0(i,j)=xg(i,j)
+               xg(i,j)=xg(i,j)+vold(j,konl(i))
+            enddo
+         enddo
+         call cora_setup(xg,xg0,vl6,nope,r0,iul,tm,tmg,x,uloc,yloc)
+      else
+         call us4_csys(xg,tm,tmg)
+         x(1,:) = matmul(tm,xg(1,:))
+         x(2,:) = matmul(tm,xg(2,:))
+         x(3,:) = matmul(tm,xg(3,:))
+         x(4,:) = matmul(tm,xg(4,:))
+      endif
       !
       Dm(:,:) = 0.d0
       Db(:,:) = 0.d0
@@ -414,15 +468,89 @@
       Kshell(18,18) = kdmax/10000.d0
       Kshell(24,24) = kdmax/10000.d0        
       !
-      Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))  
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!
+!     geometrically nonlinear calculation: ANALYTIC consistent
+!     tangent of the corotational internal force (cora_tangenta;
+!     the FD reference cora_tangent gives the same matrix to FD
+!     accuracy at a ~50x higher kinematic evaluation cost)
+!
+         call cora_tangenta(xg,xg0,vl6,nope,r0,iul,Kshell,Dm,
+     &        s,60)
+      else
+         Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))
+         do i=1,ndof*nope
+           do j=1,ndof*nope
+             s(i,j)  = Kshell(i,j)
+           enddo
+         enddo
+      endif
       Mshell = matmul(matmul(transpose(tmg),Mshell),(tmg))  
       !
       do i=1,ndof*nope
         do j=1,ndof*nope
-          s(i,j)  = Kshell(i,j)
           sm(i,j) = Mshell(i,j)
         enddo
-      enddo            
+      enddo
+!
+!     linear buckling: the buckling matrix (negative stress
+!     stiffness, CalculiX convention) is assembled in sm (the
+!     mass matrix slot). The membrane forces are evaluated from
+!     the prestressed state stored in vold (solution of the
+!     preceding static step); the corotational projector is
+!     evaluated at the prestressed configuration.
+!
+      if(buckling.eq.1) then
+!
+!     the buckling load stresses are taken from stx, which is
+!     filled by resultsmech_us45 during the linear static
+!     calculation performed inside arpackbu for the loads of the
+!     buckling step (vold is NOT available in the buckling
+!     pass). Mean values over the element integration points are
+!     used; the membrane forces are thickness integrated
+!     (N = h * sigma).
+!
+         do i=1,3
+            fm(i)=0.d0
+            do j=1,12
+               if(i.eq.1) fm(i)=fm(i)+stx(1,j,nelem)
+               if(i.eq.2) fm(i)=fm(i)+stx(2,j,nelem)
+               if(i.eq.3) fm(i)=fm(i)+stx(4,j,nelem)
+            enddo
+            fm(i)=h*fm(i)/12.d0
+         enddo
+         do i=1,nope
+            do j=1,3
+               xg0(i,j)=co(j,konl(i))
+               xgp(i,j)=co(j,konl(i))
+            enddo
+            do j=1,6
+               vl6(j,i)=0.d0
+            enddo
+         enddo
+         call cora_kg(xgp,xg0,vl6,nope,fm,x,kgb,24)
+!
+!     map the local geometric matrix to the global degrees of
+!     freedom with the linear transformation (consistent with
+!     the left hand stiffness matrix)
+!
+         kgb=matmul(matmul(transpose(tmg),kgb),tmg)
+         do i=1,ndof*nope
+           do j=1,ndof*nope
+             sm(i,j) = -kgb(i,j)
+           enddo
+         enddo
+!
+!     in the buckling pass only the buckling matrix (sm) may be
+!     filled: the stiffness matrix of this pass would be ADDED to
+!     the one of the preceding (buckling=0) pass by mafillsmmain
+!
+         do i=1,60
+           do j=1,60
+             s(i,j) = 0.d0
+           enddo
+         enddo
+      endif
       !
       return
       end

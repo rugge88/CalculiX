@@ -105,11 +105,20 @@
       real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
      &  vold(0:mi(2),*),thicke(mi(3),*)
 !
-      integer indexe,j,k,node
+      integer indexe,j,k,jjj,node,nip
+      real*8 val
 !     
       indexe=ipkon(i)
-      do j=1,3
+      nip=4
+      do j=1,4
         node=kon(indexe+j)
+        do k=1,nfield
+          val=0.d0
+          do jjj=1,nip
+            val=val+yi(k,jjj,i)
+          enddo
+          yn(k,node)=yn(k,node)+val/dble(nip)
+        enddo
         inum(node)=inum(node)+1
       enddo
 !
