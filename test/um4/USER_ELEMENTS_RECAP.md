@@ -95,3 +95,17 @@ tracking. State-variable conflict to avoid: plastic state occupies
 xstate(1..7, gauss point) (read by extrapolate_um67); rotation
 quaternions (4/node x 8 nodes) must be allocated at xstate(8..39) with
 *DEPVAR 39. UM7 must work at large rotations AND elastoplastic.
+
+## UM7 3D corotational attempt (2026-12-06, in progress — reverted)
+
+Implemented element-level corotational in um7_sub.f (um7_cora_R: polar
+decomposition of F at element center; um7_bmat_cora: eps = sym(R^T G)),
+wired into e_c3d_um7/resultsmech_um7 under iperturb(2)=1, with FD tangent
+of fint (includes dR/du). Result: does NOT converge even at small load
+(residuals decrease slowly, then stall) — the cora frame drops the ANS
+membrane (locking) and the FD tangent is too inaccurate in the stiff
+regime. Blocker: needs analytic geometric tangent dR/du and ANS applied
+in the corotational frame, plus quaternion state tracking at
+xstate(8..39) (*DEPVAR 39) for the with-tracking variant. Reverted to
+keep the branch green; UL-pure NLGEOM (fab7963) remains the shipped
+mode, validated on the sweep (see locked values in run.py).
