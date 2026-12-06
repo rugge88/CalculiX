@@ -100,3 +100,13 @@ Deck usage:
    `test/um4/run.py` regression green.
 4. **M4** — Docs (README UM7 section, UM4_CONVENTIONS section 13), PR #4
    updated, CI green.
+
+## M1 result (2026-12-06) — GATE PASSED
+
+`verify_um7_mitc4p.py` (Python port of `um4_Bm` MITC4+ assumed membrane,
+mid-surface quad per hex, compatible transverse shear/thickness):
+Cook N=16 tip uy = **22.5174** (gate >= 20.0; plain UM6 8.5327, C3D8I
+22.44, MITC4+ 23.410, converged 23.9642). Within 0.4% of C3D8I.
+Note: `um4_Bm`'s T-matrix already yields cartesian (global xy) strains
+for a flat shell — no extra frame rotation. Simple edge-midpoint tying
+variants (`verify_um7_ans.py`) only reach ~8-9: not sufficient.
