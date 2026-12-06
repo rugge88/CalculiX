@@ -85,6 +85,29 @@ benchmark shell sottili (R/t=100): lockano o oscillano, e costano il doppio dei 
 Piu' strati nello spessore migliorano ma a costo ~n×. S8R (espanso internamente in
 C3D8R con knots) resta di gran lunga il migliore.
 
+## Confronto sullo STESSO problema: S8R vs UM7 vs solidi (modelli interi)
+
+### 01 Scordelis-Lo, rif. −0.3024 — errore % a n=8/16/24/32
+| Elemento | n=8 | n=16 | n=24 | n=32 | nota |
+|---|---|---|---|---|---|
+| **S8R** | 0.22 | 0.21 | 0.19 | **0.17** | ✅ converge subito |
+| UM7 (a3568bb) | 84.4 | 57.1 | 19.2 | 27.1 | ❌ non monotono, overshoot a n=32 |
+| C3D8 | 84.4 | 58.0 | 23.5 | 15.4 | lock, converge lentamente |
+| C3D8R | 95.4 | 86.0 | 80.0 | 72.5 | lock forte (1 strato) |
+| C3D8I | 180 | 334 | 348 | 350 | ❌ instabile, troppo morbido |
+
+### 04 Pinched cylinder, rif. −1.8248e−5 — errore % a 8×16 / 16×32 / 24×48
+| Elemento | 8×16 | 16×32 | 24×48 | nota |
+|---|---|---|---|---|
+| **S8R** | 12.4 | 2.20 | **0.12** | ✅ |
+| UM7 (a3568bb) | 93.6 | 85.8 | 77.4 | ≈ C3D8, lock residuo |
+| C3D8 | 93.5 | 85.8 | 77.5 | lock |
+| C3D8R | 99.4 | 98.4 | 95.9 | lock forte |
+| C3D8I | 81.8 | 5.7 | 117.8 | ❌ instabile |
+
+Su entrambi i problemi S8R è l'unico che converge al riferimento; UM7 si comporta
+come il C3D8 trilineare (ANS di membrana aiuta poco qui) e i solidi a 1 strato lockano.
+
 ## Conclusione S8R
 S8R nativo di ccx **è affidabile sui gusci curvi in campo elastico e NLGEOM** quando
 si usa il modello intero: 01 (0.2%), 02 (1.9%), 03 (curva Sze), 04 (2.2%).

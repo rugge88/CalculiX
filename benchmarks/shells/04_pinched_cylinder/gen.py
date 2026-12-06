@@ -30,7 +30,7 @@ def build(nx, nt, eltype, p=1.0):
     def mt(i, j):
         return ncor + nx * nt + i * nt + (j % nt) + 1
 
-    hexmode = eltype in ("C3D8", "C3D8R", "C3D8I")
+    hexmode = eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7")
     lines = ["*HEADING", "pinched cylinder FULL nx=%d nt=%d %s P=%g" % (nx, nt, eltype, p), "*NODE"]
     for i in range(nx + 1):
         x = L * i / nx
@@ -114,7 +114,11 @@ def build(nx, nt, eltype, p=1.0):
         lines += ["*USER ELEMENT, TYPE=%s, NODES=4, INTEGRATION POINTS=12, MAXDOF=6" % eltype,
                   "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
     elif hexmode:
-        lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
+        if eltype.startswith("C3D"):
+            lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
+        else:
+            lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
+                      "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
     lines += ["*BOUNDARY", "NX0, 2, 3", "NXL, 2, 3",
@@ -131,7 +135,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=16, help="divisioni assiali")
     ap.add_argument("--nt", type=int, default=32, help="divisioni circonferenziali")
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8", "C3D8R", "C3D8I"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8", "C3D8R", "C3D8I", "UM6", "UM7"])
     ap.add_argument("--p", type=float, default=1.0)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
