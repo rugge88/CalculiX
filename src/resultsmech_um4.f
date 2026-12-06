@@ -100,6 +100,7 @@
      &     kdmax,fintg(24),wmax,zres,
      &     ET(3,12,4),gam(4),Qm(3,3),ETpl(3,12,4),gampl(4),
      &     Vnpl(4,3),ushpl(24),
+     &     xg0(4,3),xgd(4,3),vl6(6,4),r0(3,3,4),uloc(24),yloc(4,3),
      &     Vn(4,3),g1(3),g2(3),c(3),nrm(3),e1l(3),e2l(3),e3l(3),
      &     Aq(3,3),Bq(3,3),Ainv(3,3),det,dd,tk,
      &     Eab12(3,12),EmemW(3,24),Eb1(3,24),Eb2(3,24),Bsw(2,24),
@@ -231,6 +232,32 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
       warped=.false.
       if(wmax.gt.0.d0) then
         if(zres.gt.1.d-4*wmax) warped=.true.
+      endif
+!
+!     NLGEOM: corotational frame from the current configuration
+!     (flat, elastic path only); overrides x/tm/tmg with the
+!     corotational local frame
+!
+      if(iperturb(2).eq.1) then
+        if(warped) then
+          write(*,*) '*ERROR in resultsmech_um4: NLGEOM flat path only'
+          call exit(201)
+        endif
+        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+          write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity'
+          write(*,*) '       not yet supported for UM4/UM5'
+          call exit(201)
+        endif
+        do k=1,nope
+          do j=1,3
+            xg0(k,j)=co(j,konl(k))
+            xgd(k,j)=xg(k,j)+v(j,konl(k))
+          enddo
+          do j=1,6
+            vl6(j,k)=v(j,konl(k))
+          enddo
+        enddo
+        call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,x,uloc,yloc)
       endif
 !
       mitcmem=.true.
@@ -734,8 +761,12 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
           Kshell(12,12)=kdmax/10000.d0
           Kshell(18,18)=kdmax/10000.d0
           Kshell(24,24)=kdmax/10000.d0
-          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
-          fintg=matmul(Kshell,ueg)
+          if(iperturb(2).eq.1) then
+            call cora_fint(xgd,xg0,vl6,nope,r0,0,Kshell,Dm,fintg)
+          else
+            Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
+            fintg=matmul(Kshell,ueg)
+          endif
         endif
         endif
 !

@@ -895,6 +895,53 @@ case("Arch NLGEOM tip uy (UM7)", "arch_nlgeom_um7.inp",
      -0.54961, "UM7 TL Green-Lagrange; C3D8 -0.54961 (match)", 0.02)
 
 
+# UM4/UM5 NLGEOM via the US45 corotational engine (cora2d) on the flat
+# elastic path: cantilever strip L=8, b=1, t=0.5, E=1000, nu=0.3.
+# Load case P=-1: tip uz. Big-rotation case: imposed tip uz=-6 (0.75L),
+# metric = tip axial shortening ux. S8R (native NLGEOM) is the ref.
+def strip_tip(w, deck, comp):
+    name = os.path.splitext(deck)[0]
+    run_deck_cached(w, deck)
+    txt = open(os.path.join(w, name + ".dat")).read()
+    parts = re.split(r"displacements \(v.*\) for set TIP", txt)
+    vals = {}
+    for line in parts[-1].splitlines():
+        p = line.split()
+        if len(p) >= 4:
+            try:
+                vals[int(p[0])] = [float(x) for x in p[1:]]
+            except ValueError:
+                pass
+    if not vals:
+        raise RuntimeError("no TIP displacements in " + deck)
+    return sum(v[comp] for v in vals.values()) / len(vals)
+
+
+case("Strip NLGEOM P=-1 tip uz (S8R)", "strip_nlgeom_s8r.inp",
+     lambda w: strip_tip(w, "strip_nlgeom_s8r.inp", 2),
+     -5.97916, "native S8R NLGEOM (corotational)", 0.02)
+
+case("Strip NLGEOM P=-1 tip uz (UM4)", "strip_nlgeom_um4.inp",
+     lambda w: strip_tip(w, "strip_nlgeom_um4.inp", 2),
+     -5.98995, "UM4 corotational (cora2d); S8R -5.979 (0.2%)", 0.02)
+
+case("Strip NLGEOM P=-1 tip uz (UM5)", "strip_nlgeom_um5.inp",
+     lambda w: strip_tip(w, "strip_nlgeom_um5.inp", 2),
+     -5.98995, "UM5 corotational (cora2d); S8R -5.979 (0.2%)", 0.02)
+
+case("Strip big rot NLGEOM uz=-6 tip ux (S8R)", "strip_big_nlgeom_s8r.inp",
+     lambda w: strip_tip(w, "strip_big_nlgeom_s8r.inp", 0),
+     -3.55014, "native S8R NLGEOM at 0.75L imposed", 0.02)
+
+case("Strip big rot NLGEOM uz=-6 tip ux (UM4)", "strip_big_nlgeom_um4.inp",
+     lambda w: strip_tip(w, "strip_big_nlgeom_um4.inp", 0),
+     -3.52431, "UM4 corotational; S8R -3.550 (0.7%)", 0.02)
+
+case("Strip big rot NLGEOM uz=-6 tip ux (UM5)", "strip_big_nlgeom_um5.inp",
+     lambda w: strip_tip(w, "strip_big_nlgeom_um5.inp", 0),
+     -3.52431, "UM5 corotational; S8R -3.550 (0.7%)", 0.02)
+
+
 
 def main():
     failed = 0

@@ -242,7 +242,8 @@
      &  m_3t(6,6), N_u(6,24),Mshell(24,24),gpthick(3,2),dett,dettt,
      &  Qin(3,3),Qs(2,2),Qinavg(3,3),Qsavg(2,2),wmax,zres,
      &  elcon(0:ncmat_,ntmat_,*),uegpl(24),ushpl(24),Vnpl(4,3),
-     &  ETpl(3,12,4),gampl(4)
+     &  ETpl(3,12,4),gampl(4),
+     &  xg0(4,3),xgd(4,3),vl6(6,4),r0(3,3,4),uloc(24),yloc(4,3)
       logical mitcmem,warped
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
@@ -322,9 +323,9 @@
       !
       !     displacements for 2nd order static and modal theory
       !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &          (stiffness.eq.1).and.(buckling.eq.0)) then
-         write(*,*) '*ERROR in e_c3d_um4: no second order'
+      if((iperturb(1).eq.1).and.(stiffness.eq.1).and.
+     &     (buckling.eq.0)) then
+         write(*,*) '*ERROR in e_c3d_um4: no perturbation'
          write(*,*) '       calculation for this type of element'
          call exit(201)
       endif
@@ -429,6 +430,36 @@
       warped = .false.
       if(wmax.gt.0.d0) then
         if(zres.gt.1.d-4*wmax) warped = .true.
+      endif
+!
+!     NLGEOM: corotational frame from the deformed configuration
+!     (flat path only; pure corotational, no state tracking, so no
+!     xstate conflict with the UM5 plastic state). The local
+!     coordinates x and the transformations tm/tmg are overridden
+!     with the corotational ones.
+!
+      if(iperturb(2).eq.1) then
+        if(warped) then
+          write(*,*) '*ERROR in e_c3d_um4: NLGEOM supported on the'
+          write(*,*) '       flat path only (warped corotational not'
+          write(*,*) '       implemented yet)'
+          call exit(201)
+        endif
+        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+          write(*,*) '*ERROR in e_c3d_um4: NLGEOM+plasticity not yet'
+          write(*,*) '       supported for UM4/UM5'
+          call exit(201)
+        endif
+        do i=1,nope
+          do j=1,3
+            xg0(i,j)=co(j,konl(i))
+            xgd(i,j)=xg(i,j)+vold(j,konl(i))
+          enddo
+          do j=1,6
+            vl6(j,i)=vold(j,konl(i))
+          enddo
+        enddo
+        call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,x,uloc,yloc)
       endif
       !
       ! stiffness and mass matrix
@@ -615,12 +646,21 @@
       Kshell(18,18) = kdmax/10000.d0
       Kshell(24,24) = kdmax/10000.d0        
       !
-      Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))  
       Mshell = matmul(matmul(transpose(tmg),Mshell),(tmg))  
+      if(iperturb(2).eq.1) then
+!       corotational global tangent (projector + geometric stiffness)
+        call cora_tangenta(xgd,xg0,vl6,nope,r0,0,Kshell,Dm,s,60)
+      else
+        Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))
+        do i=1,ndof*nope
+          do j=1,ndof*nope
+            s(i,j)  = Kshell(i,j)
+          enddo
+        enddo
+      endif
       !
       do i=1,ndof*nope
         do j=1,ndof*nope
-          s(i,j)  = Kshell(i,j)
           sm(i,j) = Mshell(i,j)
         enddo
       enddo            
