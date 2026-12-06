@@ -16,6 +16,10 @@
 | S3  | −0.0428 | −0.0757 | −0.1526 | −0.2693 | −0.3851 |
 | US45 (user shell, master) | −0.3914 | −0.4072 | −0.4106 | −0.4117 | — |
 | C3D8R (solid-shell, 1 strato) | −0.0265 | −0.0583 | −0.1620 | −0.7681 | — |
+| S4R | −0.0220 | −0.0417 | −0.1595 | −0.4542 | — |
+| UM4 = MITC4+ (branch vibe/um7-eas-4e9ef1) | −0.3895 | −0.4026 | −0.4070 | −0.4088 | — |
+
+Nota su UM7 (8-node continuum-shell, branch um7): la sua suite propria (`test/um4/run.py`) passa tutti i casi (Cook, cilindri, plasticità), ma sul nostro modello a quarto di Scordelis-Lo va in segfault (rc=-11) con il nostro setup; resta documentato ma escluso da run.py.
 
 Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + campo DISP in formato VTK, leggibile da qualsiasi postprocessore).
 

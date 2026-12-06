@@ -59,7 +59,24 @@ def build(n, eltype):
                 lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
                     eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1),
                     mx(i, j), mt(i + 1, j), mx(i, j + 1), mt(i, j)))
-    elif eltype == "US45":
+    elif eltype == "S4R":
+        lines.append("*ELEMENT, TYPE=S4R, ELSET=EALL")
+        eid = 0
+        for i in range(nx):
+            for j in range(nt):
+                eid += 1
+                lines.append("%8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1)))
+    elif eltype == "UM4":
+        lines.append("*ELEMENT, TYPE=UM4, ELSET=EALL")
+        eid = 0
+        for i in range(nx):
+            for j in range(nt):
+                eid += 1
+                lines.append("%8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j, nt), cn(i + 1, j, nt),
+                    cn(i + 1, j + 1, nt), cn(i, j + 1, nt)))
+    elif eltype in ("US45", "UM4"):
         lines.append("*ELEMENT, TYPE=US45, ELSET=EALL")
         eid = 0
         for i in range(nx):
@@ -94,8 +111,8 @@ def build(n, eltype):
     lines += [
         "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
     ]
-    if eltype == "US45":
-        lines += ["*USER ELEMENT, TYPE=US45, NODES=4, INTEGRATION POINTS=12, MAXDOF=6",
+    if eltype in ("US45", "UM4"):
+        lines += ["*USER ELEMENT, TYPE=%s, NODES=4, INTEGRATION POINTS=12, MAXDOF=6" % eltype,
                   "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
@@ -112,7 +129,7 @@ def build(n, eltype):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "US45"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "US45", "S4R", "UM4"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     txt, nload = build(a.n, a.eltype)

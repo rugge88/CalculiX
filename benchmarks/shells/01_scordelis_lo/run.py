@@ -24,7 +24,7 @@ IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 W_REF = -0.3024
 MESHES = (8, 16, 32, 64)
-ELTYPES = ("S8R", "S8", "S3", "US45", "C3D8R")
+ELTYPES = ("S8R", "S3", "US45", "S4R", "UM4")
 
 
 def gen_decks():
