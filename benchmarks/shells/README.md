@@ -22,7 +22,7 @@ Ogni cartella `NN_<nome>/` contiene:
 | 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | NAFEMS 3DNLG-9, 0.0924 | done (S3 n=16: 0.1025 a P=100) |
 | 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R/S3 | Sze, Liu & Lo 2004 | done (curva P-w, controllo di spostamento) |
 | 04 | Pinched cylinder (diaframmi) | lineare | S8R/S8/S3 | MacNeal-Harder, -1.8248e-5 | done (3x soft per drilling DOF) |
-| 05 | Curved cantilever, end load | NLGEOM | S8R (shell) | NAFEMS 3DNLG-5 | pending |
+| 05 | Curved cantilever, end load | NLGEOM | S8R/S3 | NAFEMS 3DNLG-5, 40.43 a P=300 | done (S8R ~10-18% off, mesh-invariante; S3 lock) |
 | 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R/S3 | NAFEMS 3DNLG-8, M_p=4σR²t | done (parziale: soft 12x, diverge in plastico) |
 
 ## Ambiente di esecuzione
