@@ -98,7 +98,7 @@ def build(n, eltype, mode="full"):
                 eid += 1
                 lines.append("%8d, %8d, %8d, %8d, %8d" % (
                     eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1)))
-    elif eltype in ("C3D8R", "UM6", "UM7"):
+    elif eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
         base = ncor + nx * (nth + 1) + (nx + 1) * nth
         for i in range(nx + 1):
             x = L * i / nx
@@ -130,7 +130,7 @@ def build(n, eltype, mode="full"):
         nset("NTH0", [cn(i, 0) for i in range(nx + 1)])
         outnode = cn(nx, nth)
     nset("NOUT", [outnode])
-    if eltype in ("C3D8R", "UM6", "UM7"):
+    if eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
         base = ncor + nx * (nth + 1) + (nx + 1) * nth
         nset("NX0T", [base + cn(0, j) for j in range(nth + 1)])
         nset("NXLT", [base + cn(nx, j) for j in range(nth + 1)])
@@ -148,21 +148,21 @@ def build(n, eltype, mode="full"):
     elif eltype in ("UM6", "UM7"):
         lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
                   "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
-    elif eltype == "C3D8R":
+    elif eltype in ("C3D8", "C3D8R", "C3D8I"):
         lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
     bnd = ["NX0, 2, 3", "NXL, 2, 3"]
     if mode == "quarter":
         bnd += ["NTH0, 2, 2"]
-    if eltype in ("C3D8R", "UM7"):
+    if eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
         bnd += ["NX0T, 2, 3", "NXLT, 2, 3"]
         if mode == "quarter":
             bnd += ["NTH0T, 2, 2"]
     lines += ["*BOUNDARY"] + bnd + ["*STEP", "*STATIC", "*CLOAD"]
     dx = L / nx
     dth = (th1 - th0) / nth
-    two_layer = eltype in ("C3D8R", "UM6", "UM7")
+    two_layer = eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7")
     loadnodes = [cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
     if two_layer:
         base = ncor + nx * (nth + 1) + (nx + 1) * nth
@@ -184,7 +184,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
     ap.add_argument("--eltype", default="S8R",
-                    choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8R", "UM6", "UM7"])
+                    choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8", "C3D8R", "C3D8I", "UM6", "UM7"])
     ap.add_argument("--mode", default="full", choices=["full", "quarter"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

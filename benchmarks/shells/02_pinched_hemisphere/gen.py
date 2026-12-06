@@ -33,7 +33,7 @@ def build(n, eltype, p):
         for j in range(np_):
             ph = 2 * math.pi * j / np_
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((cn(i, j),) + xyz(a, ph)))
-    hexmode = eltype in ("UM6", "UM7")
+    hexmode = eltype in ("UM6", "UM7", "C3D8", "C3D8R", "C3D8I")
     quad4 = eltype in ("S4", "S4R")
     if not hexmode and not quad4:  # nodi midside solo per shell S8/S8R/S6
         for i in range(na):
@@ -65,8 +65,8 @@ def build(n, eltype, p):
                 eid += 1
                 j2 = (j + 1) % np_
                 lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
-                    eid, cn(i, j), cn(i, j2), cn(i + 1, j2), cn(i + 1, j),
-                    ncor + cn(i, j), ncor + cn(i, j2), ncor + cn(i + 1, j2), ncor + cn(i + 1, j)))
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j2), cn(i, j2),
+                    ncor + cn(i, j), ncor + cn(i + 1, j), ncor + cn(i + 1, j2), ncor + cn(i, j2)))
     elif quad4:
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
@@ -118,8 +118,11 @@ def build(n, eltype, p):
     nset("NPH45", [n for i in range(na + 1) for n in both(cn(i, np_ // 8)) + both(cn(i, 5 * np_ // 8))])
     lines += ["*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
     if hexmode:
-        lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
-                  "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
+        if eltype.startswith("C3D"):
+            lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
+        else:
+            lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
+                      "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
     lines += ["*BOUNDARY",
@@ -139,7 +142,7 @@ def build(n, eltype, p):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4", "S4R", "UM6", "UM7"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4", "S4R", "UM6", "UM7", "C3D8", "C3D8R", "C3D8I"])
     ap.add_argument("--p", type=float, required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

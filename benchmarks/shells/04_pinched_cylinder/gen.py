@@ -30,23 +30,43 @@ def build(nx, nt, eltype, p=1.0):
     def mt(i, j):
         return ncor + nx * nt + i * nt + (j % nt) + 1
 
+    hexmode = eltype in ("C3D8", "C3D8R", "C3D8I")
     lines = ["*HEADING", "pinched cylinder FULL nx=%d nt=%d %s P=%g" % (nx, nt, eltype, p), "*NODE"]
     for i in range(nx + 1):
         x = L * i / nx
         for j in range(nt):
             ph = 2 * math.pi * j / nt
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % (cn(i, j), x, R * math.sin(ph), R * math.cos(ph)))
-    for i in range(nx):
-        for j in range(nt):
-            x = L * (i + 0.5) / nx
-            ph = 2 * math.pi * j / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(ph), R * math.cos(ph)))
-    for i in range(nx + 1):
-        for j in range(nt):
+    if hexmode:  # strato esterno R+t/2
+        for i in range(nx + 1):
             x = L * i / nx
-            ph = 2 * math.pi * (j + 0.5) / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(ph), R * math.cos(ph)))
-    if eltype in ("S8", "S8R"):
+            for j in range(nt):
+                ph = 2 * math.pi * j / nt
+                r = R + T / 2.0
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (ncor + cn(i, j), x, r * math.sin(ph), r * math.cos(ph)))
+    if not hexmode:
+        for i in range(nx):
+            for j in range(nt):
+                x = L * (i + 0.5) / nx
+                ph = 2 * math.pi * j / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(ph), R * math.cos(ph)))
+    if not hexmode:
+        for i in range(nx + 1):
+            for j in range(nt):
+                x = L * i / nx
+                ph = 2 * math.pi * (j + 0.5) / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(ph), R * math.cos(ph)))
+    if hexmode:
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
+        eid = 0
+        for i in range(nx):
+            for j in range(nt):
+                eid += 1
+                j2 = (j + 1) % nt
+                lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j2), cn(i, j2),
+                    ncor + cn(i, j), ncor + cn(i + 1, j), ncor + cn(i + 1, j2), ncor + cn(i, j2)))
+    elif eltype in ("S8", "S8R"):
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(nx):
@@ -83,20 +103,26 @@ def build(nx, nt, eltype, p=1.0):
             ch = ids[k:k + 16]
             lines.append(", ".join(str(x) for x in ch) + ("," if k + 16 < len(ids) else ""))
 
-    nset("NX0", [cn(0, j) for j in range(nt)])
-    nset("NXL", [cn(nx, j) for j in range(nt)])
+    def both(nid):
+        return [nid, ncor + nid] if hexmode else [nid]
+    nset("NX0", [n for j in range(nt) for n in both(cn(0, j))])
+    nset("NXL", [n for j in range(nt) for n in both(cn(nx, j))])
     nload = cn(nx // 2, 0)
     nset("NOUT", [nload])
     lines += ["*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
     if eltype in ("US45", "UM4"):
         lines += ["*USER ELEMENT, TYPE=%s, NODES=4, INTEGRATION POINTS=12, MAXDOF=6" % eltype,
                   "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
+    elif hexmode:
+        lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
     lines += ["*BOUNDARY", "NX0, 2, 3", "NXL, 2, 3",
               "*STEP", "*STATIC",
-              "*CLOAD", "%8d, 3, %14.8E" % (nload, -p),
-              "*NODE PRINT, NSET=NOUT", "U",
+              "*CLOAD"]
+    for n in both(nload):
+        lines.append("%8d, 3, %14.8E" % (n, -p / (2.0 if hexmode else 1.0)))
+    lines += ["*NODE PRINT, NSET=NOUT", "U",
               "*NODE FILE", "U", "*END STEP"]
     return "\n".join(lines) + "\n", nload
 
@@ -105,7 +131,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=16, help="divisioni assiali")
     ap.add_argument("--nt", type=int, default=32, help="divisioni circonferenziali")
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4R", "US45", "UM4"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8", "C3D8R", "C3D8I"])
     ap.add_argument("--p", type=float, default=1.0)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

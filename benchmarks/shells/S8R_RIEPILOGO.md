@@ -72,6 +72,19 @@ elementi con anti-locking (S8R/S8 a integrazione ridotta, MITC4+, US45 in membra
 S4/S4R/S3 loccano. S8R è corroborato da elementi indipendenti (US45 0.4% su 01,
 UM4 2.45% su 04), quindi i suoi ottimi risultati non sono un artefatto.
 
+## Elementi solidi C3D (1 strato nello spessore, modelli interi)
+
+| Elemento | 01 (rif −0.3024) | 02 P=2 (rif 0.0924) | 04 (rif −1.8248e−5) | Note |
+|---|---|---|---|---|
+| C3D8 | 15.4% (n=32, conv. lenta) | 97.9–99.5% (lock) | 77–94% (lock) | trilineare, lock a 1 strato |
+| C3D8R | 72.5% (n=32, lock) | ~100% (lock) | 95–99% (lock) | 2×2×2 reduced, lock forte a 1 strato |
+| C3D8I | 350% (n=32, troppo morbido) | 62→109% (instabile) | 5.7%→118% (instabile) | modi incompatibili non stabili a 1 strato |
+
+Conclusione: con **1 strato nello spessore** i solidi ccx non sono competitivi sui
+benchmark shell sottili (R/t=100): lockano o oscillano, e costano il doppio dei nodi.
+Piu' strati nello spessore migliorano ma a costo ~n×. S8R (espanso internamente in
+C3D8R con knots) resta di gran lunga il migliore.
+
 ## Conclusione S8R
 S8R nativo di ccx **è affidabile sui gusci curvi in campo elastico e NLGEOM** quando
 si usa il modello intero: 01 (0.2%), 02 (1.9%), 03 (curva Sze), 04 (2.2%).
