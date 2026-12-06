@@ -26,6 +26,21 @@ Artifacts: `data/curve.csv`, `img/curve.png`, `out/*.vtk`.
 
 Nota: la softness 12x in campo elastico sul tubo (geometria curva) è la stessa firma del drilling DOF documentata in SCHEDA 01 (letteratura inclusa).
 
+## UM7 brilla in plasticità (branch um7-eas @a3568bb, curva M–θ, nx=8 nt=16)
+| M | S8R (master) | C3D8R (1 strato) | **UM7** | θ_el = ML/EI |
+|---|---|---|---|---|
+| 2000 | 0.00106 | 0.00032 | **0.00079** | 0.000509 |
+| 6000 | ❌ diverge | 0.00096 | **0.00236** | 0.00153 |
+| 9000 | ❌ | 0.00144 | **0.00353** | 0.00229 |
+| 12000 (≈M_p) | ❌ | 0.00192 | **0.00482** | — |
+| 15000 (>M_p) | ❌ | 0.00240 | **0.00673** | — |
+
+- **S8R nativo diverge già a M=6000** (NLGEOM+plasticità); UM7 segue tutta la curva
+  fino a M=15000 > M_p=12500 con softening plastico visibile (pendenza crescente).
+- C3D8R a 1 strato non diverge ma resta rigido (lock a flessione, θ < θ_el).
+- UM7 in campo elastico è anche più vicino alla teoria (1.55× vs 2.1× di S8R) su questo caso.
+- Nota: ordine nodi esaedro invertito rispetto a 01 per il verso di avvolgimento del tubo.
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py

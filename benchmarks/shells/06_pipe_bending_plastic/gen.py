@@ -32,23 +32,43 @@ def build(nx, nt, eltype, m):
     def mt(i, j):
         return ncor + nx * nt + i * nt + (j % nt) + 1
 
+    hexmode = eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7")
     lines = ["*HEADING", "pipe bending plastic nx=%d nt=%d %s M=%g" % (nx, nt, eltype, m), "*NODE"]
     for i in range(nx + 1):
         x = L * i / nx
         for j in range(nt):
             p = 2 * math.pi * j / nt
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % (cn(i, j), x, R * math.cos(p), R * math.sin(p)))
-    for i in range(nx):
-        for j in range(nt):
-            x = L * (i + 0.5) / nx
-            p = 2 * math.pi * j / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.cos(p), R * math.sin(p)))
-    for i in range(nx + 1):
-        for j in range(nt):
+    if hexmode:  # strato esterno R+t/2
+        for i in range(nx + 1):
             x = L * i / nx
-            p = 2 * math.pi * (j + 0.5) / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.cos(p), R * math.sin(p)))
-    if eltype in ("S8", "S8R"):
+            for j in range(nt):
+                p = 2 * math.pi * j / nt
+                r = R + T / 2.0
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (ncor + cn(i, j), x, r * math.cos(p), r * math.sin(p)))
+    if not hexmode:
+        for i in range(nx):
+            for j in range(nt):
+                x = L * (i + 0.5) / nx
+                p = 2 * math.pi * j / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.cos(p), R * math.sin(p)))
+    if not hexmode:
+        for i in range(nx + 1):
+            for j in range(nt):
+                x = L * i / nx
+                p = 2 * math.pi * (j + 0.5) / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.cos(p), R * math.sin(p)))
+    if hexmode:
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
+        eid = 0
+        for i in range(nx):
+            for j in range(nt):
+                eid += 1
+                j2 = (j + 1) % nt
+                lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i, j2), cn(i + 1, j2), cn(i + 1, j),
+                    ncor + cn(i, j), ncor + cn(i, j2), ncor + cn(i + 1, j2), ncor + cn(i + 1, j)))
+    elif eltype in ("S8", "S8R"):
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(nx):
@@ -77,22 +97,31 @@ def build(nx, nt, eltype, m):
             ch = ids[k:k + 16]
             lines.append(", ".join(str(x) for x in ch) + ("," if k + 16 < len(ids) else ""))
 
-    nset("NFIX", [cn(0, j) for j in range(nt)])
-    nset("NTIP", [cn(nx, j) for j in range(nt)])
+    def both(nid):
+        return [nid, ncor + nid] if hexmode else [nid]
+    nset("NFIX", [n for j in range(nt) for n in both(cn(0, j))])
+    nset("NTIP", [n for j in range(nt) for n in both(cn(nx, j))])
     nset("NROT", [cn(nx, 0), cn(nx, nt // 2)])
-    lines += [
-        "*MATERIAL, NAME=ST", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
-        "*PLASTIC", "%14.8E, 0.0" % SY,
-        "*SHELL SECTION, ELSET=EALL, MATERIAL=ST", "%14.8E" % T,
-        "*BOUNDARY", "NFIX, 1, 6",
-        "*STEP, NLGEOM", "*STATIC",
-        "*CLOAD",
-    ]
+    lines += ["*MATERIAL, NAME=ST", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
+              "*PLASTIC", "%14.8E, 0.0" % SY]
+    if hexmode:
+        if eltype.startswith("C3D"):
+            lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=ST"]
+        else:
+            lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
+                      "*USER SECTION, ELSET=EALL, MATERIAL=ST, CONSTANTS=1", "%14.8E" % T,
+                      "*DEPVAR", "7"]
+    else:
+        lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=ST", "%14.8E" % T]
+    lines += ["*BOUNDARY", "NFIX, 1, 3" if hexmode else "NFIX, 1, 6",
+              "*STEP, NLGEOM", "*STATIC", "0.1, 1.0, 1.0E-6, 1.0",
+              "*CLOAD"]
     # momento M about z come coppia di forze F_z = M*y/sum(y^2) sul tip
     ys = [R * math.cos(2 * math.pi * j / nt) for j in range(nt)]
     s2 = sum(y * y for y in ys)
     for j in range(nt):
-        lines.append("%8d, 3, %14.8E" % (cn(nx, j), m * ys[j] / s2))
+        for n in both(cn(nx, j)):
+            lines.append("%8d, 3, %14.8E" % (n, m * ys[j] / s2 / (2.0 if hexmode else 1.0)))
     lines += ["*NODE FILE", "U", "*NODE PRINT, NSET=NROT", "U", "*END STEP"]
     return "\n".join(lines) + "\n", [cn(nx, j) for j in range(nt)]
 
@@ -101,7 +130,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=8)
     ap.add_argument("--nt", type=int, default=16)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S3"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S3", "C3D8", "C3D8R", "C3D8I", "UM6", "UM7"])
     ap.add_argument("--m", type=float, required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
