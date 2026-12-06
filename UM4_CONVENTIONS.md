@@ -291,10 +291,11 @@ in carrying a per-point history state:
 - **Verified** (local ccx build): Cook N=16 tip uy = 22.5174 (UM6 =
   native C3D8 22.49, C3D8I 22.44, MITC4+ 23.410); uniaxial plastic bar
   RFx = 1.45455 exact; run.py suite green.
-- **v1 limits**: membrane ANS mapped in global xy (flat shells; warped
-  geometry needs the um4w covariant frame - v2); plastic convergence on
-  curved membrane (B2b) stalls with ANS (v2); NLGEOM no-op for user
-  elements (see UM7_IMPLEMENTATION_PLAN.md).
+- **v1 limits**: plastic convergence on curved membrane at high load
+  (B2b, tube torsion) stalls at the yield front (v1 design limit).
+  NLGEOM: **TL Green-Lagrange** (E=0.5(F^T F-I), PK2, X0=co, u=v),
+  same as native C3D8 — validated vs C3D8 on flat cantilever, 90-deg
+  curved arch and 0.75L big rotation (see USER_ELEMENTS_RECAP.md).
 
 ## 14. Stress/strain extrapolation to nodes for user elements
 
@@ -343,3 +344,28 @@ One convention for every user element, no per-element hacks:
      `um4pl_active==1` (else zeroed), and stx/eei are written only
      under `if(iout.gt.0)`, exactly like resultsmech_um4.
   After the fix all no-plastic UM6/UM7 decks run clean (rc=0).
+
+## 16. Loads and rigid-body modes on user-element decks (bitter experience)
+
+- **`*DLOAD` (face pressure) does NOT reach user elements**: a UM6/UM7
+  deck loaded with `*DLOAD ... P1` runs to completion with ZERO
+  displacements (the face load is silently dropped). Use nodal
+  `*CLOAD` with radial components `f*(x/r, y/r)` for pressure on
+  cylindrical user-element models (total = p*a*dtheta*t per node,
+  split over the z node layers: t/(nz+1) each). Native elements
+  (C3D8) can use `*DLOAD INNER, P1, p` on the inner-layer element set.
+- **Rigid modes**: a full cylinder with only `uz=0` on the end faces
+  is a MECHANISM for UM6/UM7 (displacements ~1e13, or singular matrix).
+  Constrain the in-plane rigid modes like the working
+  `cylthick_press_um7.inp` deck does (uy=0 on the theta=0 ring,
+  ux=0 on the theta=pi/2 ring) or use a quarter model with symmetry.
+- **`*BOUNDARY` per-node lines need 4 fields**: `node, firstdof,
+  lastdof, value` — a 3-field line `n, 1, -0.0` is read as
+  firstdof=1, lastdof=-0.0 and aborts deck reading.
+- **Element orientation**: see section 13; detJ must be positive at
+  all Gauss points (check with a numpy script, not just element 1).
+- **NLGEOM for UM6/UM7** is TL Green-Lagrange via `icora=1`
+  (`iperturb(2)=1`): X0=co, u=v in `e_c3d_um6/7` (tangent sees the
+  current state because nonlingeo.c sets vold=v before assembly) and
+  `resultsmech_um6/7` (u=v). Plastic state stays in xstate(1..7): no
+  conflict, no rotation tracking needed in TL mode.
