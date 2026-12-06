@@ -11,7 +11,7 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 |---|---|---|---|---|---|---|
 | **UM4** (UM4C control) | 4-node shell, MITC4+ membrane, 6 dof | **no-op** (reference coords only) | total-strain J2, layered (route A) | ✅ exact vs Ko/Lee/Bathe 2016, beam/Kirchhoff, membrane analytic | ✅ warped covariant path (Cook, cylinders, torsion) | NLGEOM missing; UM4C diverges on curved membrane-dominated cases (25 rad vs 0.32 Bredt) |
 | **UM5** | same shell as UM4, flow theory | **no-op** | incremental J2 flow theory, exact consistent tangent | ✅ (Cook 23.41, strip, plastic plateau) | ✅ | NLGEOM missing; solid-tip-BC plastic bending not in suite |
-| **UM6** | 8-node hex solid, trilinear, 3 dof | ⚠️ same NLGEOM caveat as UM7 (UL-pure, double-count; not for quantitative NLGEOM) | layered 3D J2 flow theory | ✅ thick cylinder = C3D8 exact (5.769e-4), uniaxial exact | ⚠️ membrane-locks on faceted curved (Cook 8.53 vs 22.44; B2b ~5x stiff at 32x8x4, ok at 64x16x8) | shear-locks in bending; B-bar removed (plastic-front stall); stress output via extrapolate_um67; plastic on curved membrane stalls (B2b ~22% load) |
+| **UM6** | 8-node hex solid, trilinear, 3 dof | ✅ **TL Green-Lagrange** (same as UM7/C3D8): cantilever P=1 uz -1.71252 vs C3D8 -1.71254; 90° curved arch NLGEOM tip uy -0.54961 = C3D8 (match) | layered 3D J2 flow theory | ✅ thick cylinder = C3D8 exact (5.769e-4), uniaxial exact | ⚠️ membrane-locks on faceted curved (Cook 8.53 vs 22.44; B2b ~5x stiff at 32x8x4, ok at 64x16x8) | shear-locks in bending; B-bar removed (plastic-front stall); stress output via extrapolate_um67; plastic on curved membrane stalls (B2b ~22% load) |
 | **UM7** | UM6 + MITC4+ ANS membrane | ✅ **TL Green-Lagrange** (like native C3D8 / Unical solid-shells): E=0.5(FᵀF−I), PK2, X0=co, u=v; validated vs C3D8 NLGEOM (P=1: -1.71252 vs -1.71254; big rot 0.75L: -3.10491 vs -3.10489). UL-pure variant double-counted rigid rotation (~1.9x off at 0.25L) — replaced | layered 3D J2 (same as UM6), works with NLGEOM (flat bending strip plastic+NLGEOM converges, mid uz -0.26373 = linear-geom value) | ✅ Cook 22.5174, rot30 rotation-invariant, plastic bending converges (mid uz -0.26373 vs S8R -0.21715, ratio 0.8234) | ⚠️ elastic OK on thick cylinder (=C3D8 5.77e-4); **plastic on curved geometry stalls at the yield front** (tube torsion T≈0.35≈T_y; B2b ~22%) | torsion plastic on curved tube missing (stalls); see M5 update in UM7_TEST_PLAN.md |
 | **US45** | flat shell 4-node 5-dof (+ artificial rotz) | n/a (flat only) | — | ✅ in cross-element windows | ❌ flat-projection locks on curved geometry (curved strip -0.63 vs -2.39) | curved geometry unsupported by design |
 | **US3** | shell 3-node | — | — | basic | — | minimal coverage |
@@ -23,7 +23,8 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 | Cook N=16 UM7 tip uy | 22.5174 | C3D8I 22.44, MITC4+ 23.43 |
 | Cook N=16 UM6 (locks) | 22.49 = C3D8 | — |
 | Uniaxial J2 UM7 / S8R at eps=6% | 1.45455 / SXX 14.545 | closed form |
-| Cantilever NLGEOM UM7 (TL-GL) / C3D8 | -1.71252 / -1.71254 | linear -2.3857 / -1.7950; big rot 0.75L ux -3.10491 / -3.10489 |
+| Cantilever NLGEOM UM6=UM7 (TL-GL) / C3D8 | -1.71252 / -1.71254 | linear -2.3857 / -1.7950; big rot 0.75L ux -3.10491 / -3.10489 |
+| Arch 90° NLGEOM tip uy UM6=UM7 / C3D8 | -0.54961 / -0.54961 | curved-geometry TL validation |
 | Plastic bending -0.7: UM7 / S8R mid uz | -0.26373 / -0.21715 | ratio 0.8234 (window 0.75-1.10) |
 | Plastic torsion T=0.5 S8R twist | 0.14829 | elastic analytic 0.0207 |
 | Thick cyl UM6/UM7 mid u_r | 5.77e-4 | native C3D8 same mesh 5.769e-4 |
@@ -78,7 +79,8 @@ gap** (US45 shows the route).
    relevant only for the 2D shell elements (US45/UM4/UM5).
 2. **UM4/UM5 NLGEOM**: port US45 corotational onto the warped
    covariant path (Simo & Armero 1992; Ko & Bathe 2018 3D-MITC8).
-3. **UM6**: NLGEOM validation on curved case; locking is design-limited.
+3. ~~UM6 NLGEOM validation on curved~~ **done** (arch 90° NLGEOM = C3D8);
+   UM6 locking on faceted curved is design-limited.
 4. Missing benchmarks: elastoplastic solid shaft torsion
    (T_p = 4/3 T_y, Case/Chilver/Ross); elastoplastic Lamé cylinder
    (Hill 1950 / Nadai 1950) vs S8R; UM7 large-rotation bending.

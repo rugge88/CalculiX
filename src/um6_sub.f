@@ -342,9 +342,9 @@ c         keep only the corrected elastic part
 !     zeta = -1,-0.5,0,+0.5,+1).
 !
       subroutine um6_K(X,ueg,E,un,rho,plicon,nplicon,npmat_,
-     &     ntmat_,imat,plact,stini,K,M)
+     &     ntmat_,imat,plact,stini,K,M,icora)
       implicit none
-      integer npmat_,ntmat_,imat,plact
+      integer npmat_,ntmat_,imat,plact,icora
       integer nplicon(0:ntmat_,*)
       real*8 X(8,3),ueg(24),E,un,rho
       real*8 plicon(0:2*npmat_,ntmat_,*)
@@ -354,7 +354,8 @@ c         keep only the corrected elastic part
       real*8 eps(6),sig(6),Ct(6,6),stn(7),stnew(7)
       real*8 gp(2),tl(5),wl(5),N(8),dN(8,3),jac(3,3)
       real*8 detJ,det,wg,dd,dsum
-      integer i,j,l,kk,ii,jj,it,kgp,a
+      real*8 grd(8,3),grds(8,3,20),S3(3,3),ss,epsgl(6),epsgls(6,20)
+      integer i,j,l,kk,ii,jj,it,kgp,a,bb,dof,pp,qq
 !
       gp(1)=-0.577350269189626d0
       gp(2)=+0.577350269189626d0
@@ -376,10 +377,21 @@ c     pass 1: quadrature data and mean volumetric row
           kgp=kgp+1
           do it=1,5
             kk=(kgp-1)*5+it
-            call um6_bmat(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            if(icora.eq.1) then
+              call um7_bmat_gl(X,gp(ii),gp(jj),tl(it),ueg,B,detJ,grd,
+     &             epsgl)
+            else
+              call um6_bmat(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            endif
             do i=1,6
               do j=1,24
                 Bs(i,j,kk)=B(i,j)
+              enddo
+              epsgls(i,kk)=epsgl(i)
+            enddo
+            do a=1,8
+              do j=1,3
+                grds(a,j,kk)=grd(a,j)
               enddo
             enddo
             dets(kk)=detJ
@@ -409,12 +421,18 @@ c     pass 2: layered material stiffness
             Bbar(i,j)=Bs(i,j,kk)
           enddo
         enddo
-        do i=1,6
-          eps(i)=0.d0
-          do j=1,24
-            eps(i)=eps(i)+Bbar(i,j)*ueg(j)
+        if(icora.eq.1) then
+          do i=1,6
+            eps(i)=epsgls(i,kk)
           enddo
-        enddo
+        else
+          do i=1,6
+            eps(i)=0.d0
+            do j=1,24
+              eps(i)=eps(i)+Bbar(i,j)*ueg(j)
+            enddo
+          enddo
+        endif
         if(plact.eq.1) then
           do i=1,7
             stn(i)=stini(i,kk)
@@ -439,6 +457,12 @@ c     pass 2: layered material stiffness
           Ct(4,4)=E/(2.d0*(1.d0+un))
           Ct(5,5)=Ct(4,4)
           Ct(6,6)=Ct(4,4)
+          do l=1,6
+            sig(l)=0.d0
+            do i=1,6
+              sig(l)=sig(l)+Ct(l,i)*eps(i)
+            enddo
+          enddo
         endif
         do i=1,24
           do j=1,24
@@ -451,6 +475,31 @@ c     pass 2: layered material stiffness
             K(i,j)=K(i,j)+ws(kk)*detJ*dd
           enddo
         enddo
+        if(icora.eq.1) then
+          S3(1,1)=sig(1)
+          S3(2,2)=sig(2)
+          S3(3,3)=sig(3)
+          S3(1,2)=sig(4)
+          S3(2,1)=sig(4)
+          S3(2,3)=sig(5)
+          S3(3,2)=sig(5)
+          S3(3,1)=sig(6)
+          S3(1,3)=sig(6)
+          do a=1,8
+            do bb=1,8
+              ss=0.d0
+              do pp=1,3
+                do qq=1,3
+                  ss=ss+grds(a,pp,kk)*S3(pp,qq)*grds(bb,qq,kk)
+                enddo
+              enddo
+              do dof=1,3
+                K(3*(a-1)+dof,3*(bb-1)+dof)=K(3*(a-1)+dof,
+     &           3*(bb-1)+dof)+ws(kk)*detJ*ss
+              enddo
+            enddo
+          enddo
+        endif
       enddo
 !
 c     consistent mass matrix (2x2x2 Gauss)
@@ -494,15 +543,15 @@ c     consistent mass matrix (2x2x2 Gauss)
 !     updated per-point state
 !
       subroutine um6_fint(X,ueg,E,un,plicon,nplicon,npmat_,
-     &     ntmat_,imat,plact,stini,fint,stnew,sig20,eps20)
+     &     ntmat_,imat,plact,stini,fint,stnew,sig20,eps20,icora)
       implicit none
-      integer npmat_,ntmat_,imat,plact
+      integer npmat_,ntmat_,imat,plact,icora
       integer nplicon(0:ntmat_,*)
       real*8 X(8,3),ueg(24),E,un
       real*8 plicon(0:2*npmat_,ntmat_,*)
       real*8 stini(7,20),fint(24),stnew(7,20)
       real*8 sig20(6,20),eps20(6,20)
-      real*8 B(6,24),Bbar(6,24),Bv(24)
+      real*8 B(6,24),Bbar(6,24),Bv(24),grd(8,3),epsgl(6),epsgls(6,20)
       real*8 Bs(6,24,20),dets(20),ws(20)
       real*8 eps(6),sig(6),Ct(6,6),stn(7)
       real*8 gp(2),tl(5),wl(5),detJ,dd
@@ -530,11 +579,17 @@ c     consistent mass matrix (2x2x2 Gauss)
           kgp=kgp+1
           do it=1,5
             kk=(kgp-1)*5+it
-            call um6_bmat(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            if(icora.eq.1) then
+              call um7_bmat_gl(X,gp(ii),gp(jj),tl(it),ueg,B,detJ,grd,
+     &             epsgl)
+            else
+              call um6_bmat(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            endif
             do i=1,6
               do j=1,24
                 Bs(i,j,kk)=B(i,j)
               enddo
+              epsgls(i,kk)=epsgl(i)
             enddo
             dets(kk)=detJ
             ws(kk)=wl(it)
@@ -557,12 +612,18 @@ c     consistent mass matrix (2x2x2 Gauss)
             Bbar(i,j)=Bs(i,j,kk)
           enddo
         enddo
-        do i=1,6
-          eps(i)=0.d0
-          do j=1,24
-            eps(i)=eps(i)+Bbar(i,j)*ueg(j)
+        if(icora.eq.1) then
+          do i=1,6
+            eps(i)=epsgls(i,kk)
           enddo
-        enddo
+        else
+          do i=1,6
+            eps(i)=0.d0
+            do j=1,24
+              eps(i)=eps(i)+Bbar(i,j)*ueg(j)
+            enddo
+          enddo
+        endif
         do i=1,7
           stn(i)=stini(i,kk)
         enddo

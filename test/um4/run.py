@@ -694,7 +694,7 @@ case("Cantilever linear tip uz (UM7)", "cant_lin_um7.inp",
 
 case("Cantilever NLGEOM tip uz (UM6)", "cant_nlgeom_um6.inp",
      lambda w: cant_tip_uz(w, "cant_nlgeom_um6.inp"),
-     -1.75252, "UM6 linear -1.79500; C3D8 NLGEOM -1.71254", 0.02)
+     -1.71252, "UM6 TL Green-Lagrange; C3D8 NLGEOM -1.71254 (match)", 0.02)
 
 case("Cantilever NLGEOM tip uz (C3D8)", "cant_nlgeom_c3d8.inp",
      lambda w: cant_tip_uz(w, "cant_nlgeom_c3d8.inp"),
@@ -806,6 +806,32 @@ case("Cantilever big rot NLGEOM tip ux (UM7)", "cant_big_nlgeom_um7.inp",
 case("Cantilever big rot linear tip ux (UM7)", "cant_big_lin_um7.inp",
      lambda w: cant_tip_ux(w, "cant_big_lin_um7.inp"),
      0.0, "linear: no axial shortening", 0.0, lo=-1e-9, hi=1e-9)
+
+
+# Curved-geometry NLGEOM validation: 90 deg annular arch (Ri=3.5,
+# Ro=4.5, b=1, 16x1x1), clamped at theta=0, tip load P=-1 in -y at
+# theta=90. TL Green-Lagrange on curved reference geometry; UM6/UM7
+# must match native C3D8 on the same mesh.
+def arch_tip(w, deck, comp):
+    frd = run_deck_cached(w, deck)
+    vals = dict(disp_block(frd))
+    u = [v[comp] for n, v in vals.items() if 65 <= n <= 68]
+    if len(u) != 4:
+        raise RuntimeError("tip nodes not found")
+    return sum(u) / len(u)
+
+
+case("Arch NLGEOM tip uy (C3D8)", "arch_nlgeom_c3d8.inp",
+     lambda w: arch_tip(w, "arch_nlgeom_c3d8.inp", 1),
+     -0.54961, "native C3D8 NLGEOM, curved arch", 0.02)
+
+case("Arch NLGEOM tip uy (UM6)", "arch_nlgeom_um6.inp",
+     lambda w: arch_tip(w, "arch_nlgeom_um6.inp", 1),
+     -0.54961, "UM6 TL Green-Lagrange; C3D8 -0.54961 (match)", 0.02)
+
+case("Arch NLGEOM tip uy (UM7)", "arch_nlgeom_um7.inp",
+     lambda w: arch_tip(w, "arch_nlgeom_um7.inp", 1),
+     -0.54961, "UM7 TL Green-Lagrange; C3D8 -0.54961 (match)", 0.02)
 
 
 

@@ -50,7 +50,7 @@
      &  ielprop,nelemload(2,*),nload,idist,ithermal(2),iexpl,
      &  nelem,nmethod,iperturb(2),ntmat_,ncmat_,intscheme,
      &  istep,iinc,mass,stiffness,buckling,rhsi,nbody,imat,nope,
-     &  indexe,konl(8),i,j,ll
+     &  indexe,konl(8),i,j,ll,icora
 !
       real*8 xstate(nstate_,mi(1),*),xstateini(nstate_,mi(1),*)
       real*8 stini(7,20)
@@ -91,13 +91,14 @@
       do i=1,8
         do j=1,3
           Xg(i,j)=co(j,konl(i))
-!     NLGEOM: use the current configuration (same convention as
-!     the native elements in e_c3d: q = xl + voldl)
-          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-            Xg(i,j)=Xg(i,j)+vold(j,konl(i))
-          endif
         enddo
       enddo
+!     NLGEOM: TL Green-Lagrange mode - reference geometry Xg=co,
+!     strain E=0.5(F^T F - I) via um7_bmat_gl
+      icora=0
+      if(iperturb(2).eq.1) then
+        icora=1
+      endif
 !
       if(ithermal(1).ne.0) then
         write(*,*) '*ERROR in e_c3d_um6: thermal loading not'
@@ -128,7 +129,7 @@
 !
       call um6_K(Xg,ueg,E,un,rho,plicon,nplicon,npmat_,
      &     ntmat_,imat,um4pl_active(nplicon,ntmat_,npmat_,imat),
-     &     stini,Kmat,Mmat)
+     &     stini,Kmat,Mmat,icora)
 !
       do i=1,24
         do j=1,24
