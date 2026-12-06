@@ -143,3 +143,20 @@ increments (0.01,1.0,1e-06,0.05) — genuine v1 limitation of the ANS
 membrane + layered flow update on curved geometry (same family as the
 documented B2b stall, UM4_CONVENTIONS.md section 12). S8R reference:
 twist 0.14829 at T=0.5.
+
+## M5 update 2 (2026-12-06): tangent state and convergence quality
+
+Investigated whether the UM6/UM7 tangent should use the current
+displacement `v` instead of `vold` in e_c3d_um6/um7. Finding:
+nonlingeo.c:2252 does `vold = v` before every tangent assembly
+(mafillsmmain), so `ueg = vold` in e_c3d_um6/um7 IS the current
+displacement during the Newton loop — the tangent is already evaluated
+at the current state, consistently with resultsmech_um7 (`ueg = v`).
+Changing the argument would be a no-op.
+
+Convergence quality with a sane *STATIC (0.1,1.0,1e-05,0.2), plastic
+bending deck: UM7 71 iterations / 28 increments (~2.5 per increment),
+native C3D8 35/15 (~2.3), S8R 34/17 (~2.0) — on par with native. The
+earlier "poor convergence" was entirely the deck's *STATIC min>=initial
+forbidding cutback, not the element. TODO (optional, not needed for
+correctness): pass `v` explicitly to e_c3d_um6/um7 for clarity.
