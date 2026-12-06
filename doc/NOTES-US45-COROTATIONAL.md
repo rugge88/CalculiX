@@ -306,8 +306,10 @@ analyses cannot pass them: use displacement control.
     quaternion nodal state is still out of scope for a
     user-element PR), but the *consequence for US45* is
     superseded twice over.** (a) The element now keeps its own
-    exact nodal rotation state: with `*DEPVAR, 4` the UL update
-    stores unit quaternions in `xstate` (section 6) and the
+    exact nodal rotation state: with the explicit UL opt-in
+    (2nd `*USER SECTION` constant >= 0.5 plus `*DEPVAR, 4`,
+    see section 6) the update
+    stores unit quaternions in `xstate` and the
     accumulated dof degenerates into a mere container of
     increments — the tangent is regular at ANY total rotation.
     (b) Even the default TOTAL formulation, once the residual
@@ -358,7 +360,7 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3162 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
 | `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.514 P_cr, softening branch | S8R within 0.3% along the whole path |
 | `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-9.9948,-6.3695), ry_tip = pi | analytic (-10,-6.3662): ux -0.05%, uz +0.05% at 40x1 (see the mesh study below) |
-| `us45nlringclose2pi` | the same strip closed into a **full ring**, kappa*L = 2*pi (Euler elastica; rotation-controlled: `*BOUNDARY` on the tip drilling dof, automatic increments; do NOT add `*DEPVAR` - the UL mode stalls at ~4.6 rad, see pitfall 18 / section 6) | tip (ux,uz)=(-10.000001,-1e-5), ry_tip = 2*pi; mid-span (ux,uz)=(-5.000,-3.1863), ry = pi/2 | exact ring (R = L/2pi = 3.1831): ux/ry exact to 6-7 digits, uz within 0.1% of -R; 22 increments, ~4 iterations each |
+| `us45nlringclose2pi` | the same strip closed into a **full ring**, kappa*L = 2*pi (Euler elastica; rotation-controlled: `*BOUNDARY` on the tip drilling dof, automatic increments; do NOT enable the UL mode (2nd section constant) - it stalls at ~4.6 rad, see pitfall 18 / section 6) | tip (ux,uz)=(-10.000001,-1e-5), ry_tip = 2*pi; mid-span (ux,uz)=(-5.000,-3.1863), ry = pi/2 | exact ring (R = L/2pi = 3.1831): ux/ry exact to 6-7 digits, uz within 0.1% of -R; 22 increments, ~4 iterations each |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -654,7 +656,8 @@ rotation-controlled deck and automatic increments: tip
 (ux,uz)=(-10.000001,-1e-5), ry = 2*pi to 7 digits, mid-span at
 (-5.000, -3.1863) = (-L/2, -R) with ry = pi/2 - 22 increments,
 ~4 iterations each. The only remaining open item is the
-updated-Lagrangian mode (opt-in via `*DEPVAR`), which under
+updated-Lagrangian mode (explicit opt-in, see section 6),
+which under
 rotation control still stalls at a tip rotation of ~4.6 rad
 (explosive residuals, 1e3-sized rotation corrections) - a
 parametrization/branch issue of the UL update at large relative
@@ -763,8 +766,9 @@ this work:
    channel and has the correct lifecycle (committed to
    `xstateini` at increment start, restored with `vold<-vini`
    on cutbacks, replicated across threads, written by
-   restart). Implemented as opt-in via `*DEPVAR, 4`
-   (section 6); it removes the degeneration because the
+   restart). Implemented as an explicit opt-in (2nd
+   `*USER SECTION` constant >= 0.5 plus `*DEPVAR >= 4`,
+   section 6); it removes the degeneration because the
    assembled tangent is the derivative w.r.t. the INCREMENT,
    regular everywhere, with the total rotation carried by the
    stored quaternion. It does not remove (a) — the solver's
@@ -880,7 +884,7 @@ element independent.
 | mode | when it is active | reference geometry | nodal rotation state | status |
 |---|---|---|---|---|
 | TOTAL (default) | always, unless the UL gate fires | undeformed `xg0` per increment | accumulated rotation vector in the dof itself (core adds increments) | used by ALL committed decks; closes even the rotation-controlled 2*pi ring after the conservative-residual fix |
-| UL (opt-in) | `nstate_ >= 4` AND `iperturb(2)=1` (NLGEOM) AND `iperturb(1)>=2` AND not the buckling pass (`e_c3d_us45.f`, `resultsmech_us45.f`) | refreshed each increment | unit quaternion in `xstate(1:4,node,elem)`, composed with the per-iteration increment | validated to 7 digits on the roll-up; stalls at ~4.6 rad RELATIVE rotation per increment (open item) |
+| UL (opt-in) | explicit: 2nd `*USER SECTION` constant >= 0.5 (encoded by `usersections.f` as `lakon(k)(5:5)='U'`) AND `*DEPVAR >= 4` (storage) AND `iperturb(2)=1` (NLGEOM) AND `iperturb(1)>=2` AND not the buckling pass (`e_c3d_us45.f`, `resultsmech_us45.f`) | refreshed each increment | unit quaternion in `xstate(1:4,node,elem)`, composed with the per-iteration increment | reproduces the total-formulation roll-up to all printed digits; stalls at ~4.6 rad RELATIVE rotation per increment (open item) |
 | buckling | eigenvalue pass (`*BUCKLE`) | undeformed | rotations irrelevant (linear perturbation) | always runs in total mode (`buckling.ne.1` is part of the UL gate) |
 
 Defaults and gotchas:
@@ -892,12 +896,15 @@ Defaults and gotchas:
   the annulus deck, present also with a pristine binary and
   therefore machine/threading related, not formulation
   related).
-- The UL gate is INDIRECT: it keys on `nstate_ >= 4`, i.e. any
-  material that declares 4+ state variables for OTHER purposes
-  (plasticity, damping, user state) silently switches US45 to
-  the UL update. If the extra state is not meant to change the
-  kinematics, either accept UL (it is exact where it converges)
-  or keep `*DEPVAR < 4`.
+- The UL mode is now EXPLICIT (it used to key on
+  `nstate_ >= 4`, which silently switched the kinematics of any
+  material with 4+ state variables and POLLUTED the first 4
+  `xstate` slots with the quaternions). Since this change:
+  a material may declare any number of state variables and the
+  formulation stays TOTAL with `xstate` fully available to the
+  material. To enable UL: `*USER SECTION,...,CONSTANTS=2` with
+  constants `h, 1.0` plus `*DEPVAR` >= 4; requesting UL without
+  the storage (`*DEPVAR < 4`) aborts with a clear *ERROR.
 - `iperturb(1)=2` is set BY `*STEP,NLGEOM` itself (steps.f;
   the value means "nonlinear solution": 0=linear, 1=*PERTURBATION
   buckling, 2=NLGEOM, -1=the elastic first-increment pass which
@@ -923,8 +930,14 @@ rotation of ~4.6 rad. Since the conservative-residual fix the
 TOTAL formulation itself closes the full ring (section 3), so
 UL is no longer required by any committed benchmark.**
 
-Opt-in through the deck: `*DEPVAR, 4` (or more) on the US45
-material. The nodal rotation is then stored as a unit QUATERNION
+Opt-in through the deck: the second `*USER SECTION` constant
+(>= 0.5; `*USER SECTION,...,CONSTANTS=2` with constants
+`h, mode`) plus `*DEPVAR` >= 4 on the US45 material to provide
+the storage. `usersections.f` encodes the flag in the free
+label position `lakon(k)(5:5)='U'`, which both `e_c3d_us45.f`
+and `resultsmech_us45.f` read; missing storage aborts with a
+clear *ERROR. The nodal rotation is then stored as a unit
+QUATERNION
 in the element state `xstate(1:4, node, elem)` and composed with
 the per-iteration rotation increment
 `dv = v(4:6,node) - vold(4:6,node)`:

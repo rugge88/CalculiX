@@ -311,8 +311,9 @@
 !     deformed element geometry; local strains and internal
 !     forces are evaluated in the corotated frame
 !
-!     updated-Lagrangian rotation update (opt-in: the material
-!     defines at least 4 state variables). The nodal rotation is
+!     updated-Lagrangian rotation update (explicit opt-in: the
+!     second *USER SECTION constant is >= 0.5, encoded by
+!     usersections.f in lakon(i)(5:5)='U'). The nodal rotation is
 !     kept as a UNIT QUATERNION in xstate(1:4,node,nelem),
 !     composed with the rotation increment dv = v - vold of the
 !     current iteration and stored back. vold always corresponds
@@ -323,8 +324,17 @@
 !     This removes the 2*pi degeneration of the accumulated
 !     rotation-vector parametrization (see NOTES pitfall 18).
 !
-        if((nstate_.ge.4).and.(iperturb(2).eq.1).and.
+        if((lakon(i)(5:5).eq.'U').and.(iperturb(2).eq.1).and.
      &       (iperturb(1).ge.2)) then
+           if(nstate_.lt.4) then
+              write(*,*) '*ERROR in resultsmech_us45: element ',i,
+     &             ' requests the updated-Lagrangian rotation'
+              write(*,*) '       update (2nd USER SECTION constant'
+              write(*,*) '       >= 0.5) but the material defines'
+              write(*,*) '       fewer than 4 state variables;'
+              write(*,*) '       add *DEPVAR, 4 (or more)'
+              call exit(201)
+           endif
            iul=1
           do k=1,nope
             do j=1,6

@@ -170,6 +170,22 @@ c      enddo
 !     
           ielmat(1,ialset(j))=imaterial
           if(ndprop.gt.0) ielprop(ialset(j))=npropstart
+!
+!     US45: the second section constant selects the rotation
+!     update in the geometrically nonlinear case (0 = total
+!     formulation, the default; >= 0.5 = updated-Lagrangian
+!     with the nodal rotation quaternions stored in xstate,
+!     which requires *DEPVAR, 4 on the material). The flag is
+!     encoded in the free character position lakon(k)(5:5).
+!
+          if(lakon(ialset(j))(2:4).eq.'S45') then
+            if((ndprop.ge.2).and.(prop(npropstart+2).ge.0.5d0))
+     &           then
+              lakon(ialset(j))(5:5)='U'
+            else
+              lakon(ialset(j))(5:5)=' '
+            endif
+          endif
         else
           k=ialset(j-2)
           do
@@ -183,6 +199,14 @@ c      enddo
             endif
             ielmat(1,k)=imaterial
             if(ndprop.gt.0) ielprop(k)=npropstart
+            if(lakon(k)(2:4).eq.'S45') then
+              if((ndprop.ge.2).and.(prop(npropstart+2).ge.0.5d0))
+     &           then
+                lakon(k)(5:5)='U'
+              else
+                lakon(k)(5:5)=' '
+              endif
+            endif
           enddo
         endif
       enddo

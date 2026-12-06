@@ -350,14 +350,27 @@
       iul=0
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
 !
-!     updated-Lagrangian rotation update (opt-in: the material
-!     defines at least 4 state variables; the nodal rotation
-!     quaternions are stored by resultsmech_us45 in xstate):
+!     updated-Lagrangian rotation update (explicit opt-in: the
+!     second *USER SECTION constant is >= 0.5, encoded by
+!     usersections.f in lakonl(5:5)='U'; the nodal rotation
+!     quaternions are stored by resultsmech_us45 in xstate and
+!     require *DEPVAR, 4 on the material):
 !     the tangent is evaluated at the current iterate, where the
 !     stored state matches vold, so the rotation increment is zero
 !     and the nodal rotation matrices are the stored ones
 !
-         if((nstate_.ge.4).and.(iperturb(2).eq.1).and.
+         if(lakonl(5:5).eq.'U') then
+            if(nstate_.lt.4) then
+               write(*,*) '*ERROR in e_c3d_us45: element ',nelem,
+     &              ' requests the updated-Lagrangian rotation'
+               write(*,*) '       update (2nd USER SECTION constant'
+               write(*,*) '       >= 0.5) but the material defines'
+               write(*,*) '       fewer than 4 state variables;'
+               write(*,*) '       add *DEPVAR, 4 (or more)'
+               call exit(201)
+            endif
+         endif
+         if((lakonl(5:5).eq.'U').and.(iperturb(2).eq.1).and.
      &        (iperturb(1).ge.2).and.(buckling.ne.1)) then
             iul=1
             do i=1,nope
