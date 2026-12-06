@@ -488,13 +488,14 @@ c     consistent mass matrix (2x2x2 Gauss)
 !     updated per-point state
 !
       subroutine um6_fint(X,ueg,E,un,plicon,nplicon,npmat_,
-     &     ntmat_,imat,plact,stini,fint,stnew)
+     &     ntmat_,imat,plact,stini,fint,stnew,sig20,eps20)
       implicit none
       integer npmat_,ntmat_,imat,plact
       integer nplicon(0:ntmat_,*)
       real*8 X(8,3),ueg(24),E,un
       real*8 plicon(0:2*npmat_,ntmat_,*)
       real*8 stini(7,20),fint(24),stnew(7,20)
+      real*8 sig20(6,20),eps20(6,20)
       real*8 B(6,24),Bbar(6,24),Bv(24)
       real*8 Bs(6,24,20),dets(20),ws(20)
       real*8 eps(6),sig(6),Ct(6,6),stn(7)
@@ -561,6 +562,10 @@ c     consistent mass matrix (2x2x2 Gauss)
         enddo
         call um6_flow_eps(eps,stn,E,un,plicon,nplicon,npmat_,
      &       ntmat_,imat,sig,Ct,stnew(1,kk))
+        do l=1,6
+          sig20(l,kk)=sig(l)
+          eps20(l,kk)=eps(l)
+        enddo
         do i=1,24
           dd=0.d0
           do l=1,6

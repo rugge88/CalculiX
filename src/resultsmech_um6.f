@@ -17,8 +17,9 @@
 !
 !     internal forces of the UM6 continuum-shell user element
 !     (8-node hex, 3 dofs per node): layered 3D J2 flow update
-!     from xstateini, updated state written to xstate. Element
-!     stress output (sti) is not supported in this version.
+!     from xstateini, updated state written to xstate. Per-point
+!     stress/strain (sig20/eps20) are extrapolated to the nodes by
+!     extrapolate_um67 and stored in stx/eei.
 !
       subroutine resultsmech_um6(co,kon,ipkon,lakon,ne,v,
      &     stx,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,
@@ -76,6 +77,7 @@
      &     t0g(2,*),t1g(2,*)
 !
       real*8 stini(7,20),stnew(7,20),Xg(8,3),ueg(24),fintg(24)
+      real*8 sig20(6,20),eps20(6,20)
 !
       indexe=ipkon(i)
       nope=8
@@ -104,28 +106,43 @@
 !
 !     internal forces based on displacements
 !
+      do j=1,7
+        do ll=1,20
+          stini(j,ll)=xstateini(j,ll,i)
+        enddo
+      enddo
+      if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        if(nstate_.lt.7.or.mi(1).lt.20) then
+          write(*,*) '*ERROR in resultsmech_um6: UM6 needs state:'
+          write(*,*) '       *DEPVAR 7 and INTEGRATIONPOINTS=20'
+          call exit(201)
+        endif
+        call um6_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
+     &       ntmat_,imat,1,stini,fintg,stnew,sig20,eps20)
+      else
+        call um6_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
+     &       ntmat_,imat,0,stini,fintg,stnew,sig20,eps20)
+      endif
+!
+!     element stress/strain output at the integration points
+!     (extrapolated to the nodes in extrapolate_um67)
+!
+      do ll=1,20
+        do k=1,6
+          stx(k,ll,i)=sig20(k,ll)
+          eei(k,ll,i)=eps20(k,ll)
+        enddo
+      enddo
+!
+!     internal forces based on displacements
+!
       if(calcul_fn.eq.1) then
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
-          if(nstate_.lt.7.or.mi(1).lt.20) then
-            write(*,*) '*ERROR in resultsmech_um6: UM6 needs state:'
-            write(*,*) '       *DEPVAR 7 and INTEGRATIONPOINTS=20'
-            call exit(201)
-          endif
-          do j=1,7
-            do ll=1,20
-              stini(j,ll)=xstateini(j,ll,i)
-            enddo
-          enddo
-          call um6_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
-     &         ntmat_,imat,1,stini,fintg,stnew)
           do j=1,7
             do ll=1,20
               xstate(j,ll,i)=stnew(j,ll)
             enddo
           enddo
-        else
-          call um6_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
-     &         ntmat_,imat,0,stini,fintg,stnew)
         endif
         do k=1,nope
           do j=1,3

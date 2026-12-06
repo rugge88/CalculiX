@@ -123,6 +123,29 @@ def max_radial(frd):
     return max(math.hypot(u[0], u[1]) for _, u in disp_block(frd))
 
 
+def frd_block_last(frd, name, ncomp):
+    """All (node_id, [ncomp values]) from the LAST named frd block."""
+    blocks = []
+    cur = None
+    for line in open(frd):
+        if line.startswith(" -4") and name in line:
+            cur = []
+            blocks.append(cur)
+            continue
+        if cur is not None and line.startswith(" -3"):
+            cur = None
+            continue
+        if cur is not None and line.startswith(" -1"):
+            m = re.match(r" -1\s+(\d+)(.*)", line)
+            if m:
+                nums = re.findall(r"[-+]?\d\.\d{5}E[-+]\d+", m.group(2))
+                if len(nums) >= ncomp:
+                    cur.append((int(m.group(1)), [float(x) for x in nums[:ncomp]]))
+    if not blocks:
+        raise RuntimeError(f"no {name} block in {frd}")
+    return blocks[-1]
+
+
 def frd_block(frd, name, ncomp):
     """Yield (node_id, [ncomp values]) from a named frd block."""
     ind = False
@@ -614,6 +637,37 @@ case("Uniaxial bar UM7: RFx at eps=6%",
      "tensplast_um7.inp",
      lambda w: tensplast_rfx(w, "tensplast_um7.inp"),
      1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
+
+# UM7/UM6 stress/strain extrapolation to the nodes (extrapolate_um67):
+# run the bar with *EL FILE S,E and check the LAST frd blocks - for the
+# uniform bar the nodal SXX/EXX must equal the closed-form values.
+def um7_nodal_sxx(w, deck="tensplast_um7.inp"):
+    frd = run_deck_se(w, deck)
+    blk = frd_block_last(frd, "STRESS", 6)
+    vals = [v[0] for _, v in blk]
+    if max(vals) - min(vals) > 1e-9 * max(abs(v) for v in vals):
+        raise RuntimeError("SXX not uniform across nodes")
+    return sum(vals) / len(vals)
+
+
+def um7_nodal_exx(w, deck="tensplast_um7.inp"):
+    frd = run_deck_se(w, deck)
+    blk = frd_block_last(frd, "TOSTRAIN", 6)
+    vals = [v[0] for _, v in blk]
+    if max(vals) - min(vals) > 1e-12:
+        raise RuntimeError("EXX not uniform across nodes")
+    return sum(vals) / len(vals)
+
+
+case("Uniaxial bar UM7: nodal SXX (frd extrapolation)",
+     "tensplast_um7.inp",
+     lambda w: um7_nodal_sxx(w),
+     14.5455, "3D J2 flow theory at eps=6%, uniform", 0.01)
+
+case("Uniaxial bar UM7: nodal EXX (frd extrapolation)",
+     "tensplast_um7.inp",
+     lambda w: um7_nodal_exx(w),
+     0.06, "imposed tip displacement / L", 0.01)
 
 
 

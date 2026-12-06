@@ -288,10 +288,37 @@ in carrying a per-point history state:
 - **Files**: `src/um7_sub.f` (um7_bmat_ans, um7_K, um7_fint),
   `src/e_c3d_um7.f`, `src/resultsmech_um7.f`; dispatch in `e_c3d_u.f`,
   `resultsmech_u.f`, `mastruct.c`, `frd.c`, `mafillsmcs.f`.
-- **Verified** (local ccx build): Cook N=16 tip uy = 22.5174 (UM6 locks
-  at 8.5327, C3D8I 22.44, MITC4+ 23.410); uniaxial plastic bar
+- **Verified** (local ccx build): Cook N=16 tip uy = 22.5174 (UM6 =
+  native C3D8 22.49, C3D8I 22.44, MITC4+ 23.410); uniaxial plastic bar
   RFx = 1.45455 exact; run.py suite green.
 - **v1 limits**: membrane ANS mapped in global xy (flat shells; warped
   geometry needs the um4w covariant frame - v2); plastic convergence on
   curved membrane (B2b) stalls with ANS (v2); NLGEOM no-op for user
   elements (see UM7_IMPLEMENTATION_PLAN.md).
+
+## 14. Stress/strain extrapolation to nodes for user elements
+
+One convention for every user element, no per-element hacks:
+
+- **Shells (US45/UM4/UM5)** - `extrapolateshell_us45.f` (frd shell
+  path, `extrapolateshell.f` dispatch; mid-surface default in
+  `extrapolate_us45.f` for the nodal path): the 12 integration points
+  are 3 thickness layers x 4 in-plane Gauss points, ll = k + (ii-1)*4.
+  `iflag` selects the layer (SPOS/SMID/SNEG = +1/0/-1); the 4 in-plane
+  values are extrapolated bilinearly to the 4 corner nodes with the
+  standard ccx coefficients 1/4*(1+sqrt(3)*r)*(1+sqrt(3)*s), clamped
+  to the min/max of the layer's Gauss values. `inum` is incremented
+  once per node (all 4 nodes of the quad).
+- **3D hex user elements (UM6/UM7)** - `extrapolate_um67` (dispatched
+  from `extrapolate_u.f` for lakon M6/M7): 20 integration points
+  (2x2 in-plane x 5 through thickness, ll=(kgp-1)*5+it, kgp=(ii-1)*2+jj,
+  zeta=tl(it)). The 5 layers of each in-plane point are collapsed to
+  the bottom/top faces by a linear least-squares fit in zeta (exact for
+  fields linear in zeta), then each face is extrapolated bilinearly to
+  its 4 corner nodes (nodes 1-4 bottom, 5-8 top) with the same standard
+  coefficients and min/max clamp. `inum` incremented once per node.
+  Per-point stress/strain are produced by `um6_fint`/`um7_fint`
+  (sig20/eps20) and stored by `resultsmech_um6/um7` into stx/eei.
+- Verified: uniaxial plastic bar (UM7) nodal SXX = 14.5455 and
+  EXX = 0.06 exactly (uniform field), locked in run.py CI cases;
+  UM4 frd refs unchanged; US45NL dual-mode suite 22/22.
