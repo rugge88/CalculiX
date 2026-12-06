@@ -1,29 +1,32 @@
 **
 **   Structure: cantilever strip rolled into a FULL RING by an
-**   end moment, kappa*L = 2*pi (Euler elastica, full closure).
+**   imposed end rotation, kappa*L = 2*pi (Euler elastica,
+**   full closure), total (rotation-vector) formulation.
 **   Test objective: US45 user shell element, corotational
-**                   NLGEOM static analysis with the
-**                   updated-Lagrangian rotation update.
+**                   NLGEOM static analysis, largest rotation
+**                   case of the benchmark set.
 **
 **   Benchmark: constant curvature kappa = 2*pi/L: the strip
 **   closes into a circle of radius R = L/(2*pi) = 1.5915;
-**   the tip returns to the clamp (ux,uz) = (-10,0) and the
-**   apex reaches |uz| = 2*R = L/pi = 3.1831.
+**   the tip returns to the clamp, ux = -L = -10 exactly, and
+**   the quarter point (x = L/4) reaches uz = -R = -1.5915
+**   with ry = pi/2 (exact elastica). The tip rotation is the
+**   imposed 2*pi.
 **
-**   The moment is the correct follower-free control for the
-**   full closure (with a dead force couple the lever arm
-**   collapses: kappa*L ~ 1.36 only). The total moment
-**   M = E*t^3*b/12 * 2*pi/L = 62.8319 is split on the two
-**   tip nodes (dof 5, rotation about y).
+**   Rotation control (not the end moment): with the end
+**   moment the closure has a physical limit point under
+**   load control (the dead-load lever arm collapses, cf. the
+**   semi-ring deck us45nlringclose); imposing the end
+**   rotation is statically determinate and reaches the
+**   closed ring.
 **
-**   *DEPVAR, 4 on the material opts US45 into the
-**   updated-Lagrangian rotation update: the nodal rotation is
-**   stored as a unit quaternion in the element state (xstate)
-**   and composed with the per-iteration rotation increment.
-**   Without it the accumulated rotation-vector parametrization
-**   degenerates at |theta| = 2*pi (NOTES pitfall 18) and the
-**   full ring does not converge: exactly this point is the
-**   equilibrium state of the closed ring.
+**   With the conservative corotational residual (NOTES
+**   section 3, bug fix 2) the total formulation converges
+**   quadratically through the whole closure: 22 increments,
+**   ~4 iterations each, tip ux = -10.000001 vs -10 exact.
+**   NOTE: do NOT add *DEPVAR here - the updated-Lagrangian
+**   mode stalls at a tip rotation of ~4.6 rad (open item,
+**   NOTES section 6).
 **
 **   The load contains no real forces, so the convergence norm
 **   needs the average force fixed to the moment scale via
@@ -161,8 +164,6 @@
 *MATERIAL,NAME=EL
 *ELASTIC
 1200000.0,0.0
-*DEPVAR
-4
 *CONTROLS,PARAMETERS=TIME INCREMENTATION
 100,100,50,100,100,20,,10,
 0.25,0.5,0.75,,,,1.5,
@@ -170,10 +171,10 @@
 ,,,62.8319,,,,
 *STEP,NLGEOM
 *STATIC
-0.005,1.0,0.005,0.005
-*CLOAD
-81,5,31.415927
-82,5,31.415927
+0.02,1.0,1e-6,0.05
+*BOUNDARY
+81,5,5,6.2831853
+82,5,5,6.2831853
 *NODE PRINT,NSET=Nall
 U
 *END STEP

@@ -340,6 +340,7 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3162 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
 | `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.514 P_cr, softening branch | S8R within 0.3% along the whole path |
 | `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-9.9948,-6.3695), ry_tip = pi | analytic (-10,-6.3662): ux -0.05%, uz +0.05% at 40x1 (see the mesh study below) |
+| `us45nlringclose2pi` | the same strip closed into a **full ring**, kappa*L = 2*pi (Euler elastica; rotation-controlled: `*BOUNDARY` on the tip drilling dof, automatic increments; do NOT add `*DEPVAR` - the UL mode stalls at ~4.6 rad, see pitfall 18 / section 6) | tip (ux,uz)=(-10.000001,-1e-5), ry_tip = 2*pi; mid-span (ux,uz)=(-5.000,-3.1863), ry = pi/2 | exact ring (R = L/2pi = 3.1831): ux/ry exact to 6-7 digits, uz within 0.1% of -R; 22 increments, ~4 iterations each |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -441,7 +442,74 @@ roll-up 171 to 25 s, annulus 69 to 11 s) with unchanged results
 fewer increments). The consistent tangent is still obtained by
 element-level central differences of `cora_fint`, but each of
 its 48 evaluations is now cheap, so the tangent no longer
-dominates the cost.
+dominates the cost. After the conservative-residual fix
+(section 3, "Bug fix 2") the wall-clock figures dropped further
+(see the cost table below: 0.1-13 s per NLGEOM case).
+
+### Computational cost / state of the art
+
+Measured on the committed decks after the conservative-residual
+fix (1 CPU, same debug build, same machine as the S8R runs
+cited above). Iteration counts are total Newton iterations from
+the `.sta` files; buckling decks are eigenvalue passes (0
+Newton iterations).
+
+| deck | elems | incs | Newton iters | it/inc | wall [s] |
+|------|-------|------|--------------|--------|----------|
+| `us45nltwist1inc` | 48 | 1 | 3 | 3 | 0.20 |
+| `us45nltwist` | 48 | 12 | 24 | 2.0 | 1.43 |
+| `us45nllshape` | 40 | 12 | 48 | 4.0 | 2.25 |
+| `us45nlpostbuck` | 40 | 22 | 44 | 2.0 | 2.21 |
+| `us45nlrightangle` | 40 | 12 | 63 | 5.3 | 2.98 |
+| `us45nlringclose` | 40 | 22 | 59 | 2.7 | 2.82 |
+| `us45nlrollup` | 40 | 22 | 87 | 4.0 | 4.03 |
+| `us45nlringclose2pi` | 40 | 22 | 84 | 3.8 | 4.04 |
+| `us45nlannulus` | 72 | 13 | 127 | 9.8 | 10.43 |
+| `us45nlvlasov` | 400 | 8 | 29 | 3.6 | 13.24 |
+| `us45nleulerbuckle` | - | - | 0 (eigen) | - | 0.08 |
+| `us45nlplatebuckle` | - | - | 0 (eigen) | - | 0.18 |
+
+**Are we at the state of the art?** Two separate questions:
+
+1. **Convergence quality: yes.** The conservative residual
+   gives a fully consistent Newton: 2-4 iterations per
+   increment on every benchmark (vs 10-50+ before the fix,
+   with the ~1/2-rate two-cycle pattern), quadratic
+   convergence on small test problems, and 2*pi ring closure
+   in 22 automatic increments. This is what quality
+   corotational implementations (e.g. the COMODO/
+   Madeo-Garcea-style formulations) report: 2-4 Newton
+   iterations per increment with an exact tangent.
+
+2. **Per-iteration cost: not yet.** The consistent tangent is
+   still an element-level central FD of `cora_fint`: 2 x 24
+   dofs + 1 = ~49 kinematic evaluations per element per
+   assembly. With the analytic projector each evaluation is
+   cheap, so the total cost is competitive (0.1-13 s here,
+   vs 2-13 s for the equivalent S8R meshes with a fraction of
+   the elements - S8R needs ~4x more elements for the same
+   accuracy), but the FD tangent is still ~O(50) redundant
+   work per element per iteration, growing with the element
+   node count. The identified follow-up is the analytic
+   consistent tangent: `cora_projan` already returns the
+   projector and its rotation-block Jacobians, so the tangent
+   P^T K_loc P + dP^T/dq (K_loc uloc + fgeo) is derivable in
+   closed form (the ingredients are in
+   `doc/us45_cora_projector_derivation.py`; sympy can carry the
+   algebra, as done for the projector itself). That would
+   bring the per-iteration cost to the state of the art: one
+   frame + one projector + O(nn^2) algebra per element per
+   assembly, i.e. the same order as the residual itself.
+
+3. **Buckling passes** cost a single eigenvalue factorization
+   (0.08-0.18 s): `cora_kg` assembles the initial-stress
+   matrix directly from the local stress state, no FD there.
+
+In short: accuracy and robustness are at the state of the art
+for a flat-shell corotational formulation; the remaining cost
+gap to the literature-best implementations is the FD element
+tangent (~49 residual evaluations per element per assembly),
+for which the analytic derivation path is already identified.
 
 The matrix-form relative rotation (`qm = tm^T tm0`, the
 psi-free refactor of `cora_om` and of the projector's rotation
@@ -545,15 +613,19 @@ by 0.6% (the most membrane-dominated case). Elastic problems
 are now path independent. All `.dat.ref` regenerated from the
 fixed runs.
 
-**Remaining known limitation.** The full-ring closure
-(kappa*L = 2*pi, `us45nlringclose2pi`) still does not reach
-t = 1: with the moment load it has a physical limit point
-(load control, cf. the semi-ring note below); with an imposed
-2*pi end rotation it advances smoothly (2 iterations per
-increment) to a tip rotation of 4.6 rad and then stalls - a
-separate updated-Lagrangian mode issue at large relative
-rotations, not the conservative formulation (the semi-ring
-kappa*L = pi closes exactly).
+**Full-ring closure now closes exactly.** After the
+conservative-residual fix, the TOTAL formulation closes the
+full 2*pi ring (kappa*L = 2*pi, `us45nlringclose2pi`) with a
+rotation-controlled deck and automatic increments: tip
+(ux,uz)=(-10.000001,-1e-5), ry = 2*pi to 7 digits, mid-span at
+(-5.000, -3.1863) = (-L/2, -R) with ry = pi/2 - 22 increments,
+~4 iterations each. The only remaining open item is the
+updated-Lagrangian mode (opt-in via `*DEPVAR`), which under
+rotation control still stalls at a tip rotation of ~4.6 rad
+(explosive residuals, 1e3-sized rotation corrections) - a
+parametrization/branch issue of the UL update at large relative
+rotations, documented in section 6 and no longer needed by any
+committed benchmark.
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -767,7 +839,9 @@ conservative-residual fix in section 3 and the resolved
 diagnosis below); the remaining open item of this section is
 the UL mode at large RELATIVE rotations: the rotation-
 controlled full-ring deck (kappa*L = 2*pi) stalls at a tip
-rotation of ~4.6 rad.**
+rotation of ~4.6 rad. Since the conservative-residual fix the
+TOTAL formulation itself closes the full ring (section 3), so
+UL is no longer required by any committed benchmark.**
 
 Opt-in through the deck: `*DEPVAR, 4` (or more) on the US45
 material. The nodal rotation is then stored as a unit QUATERNION
@@ -803,10 +877,15 @@ the per-iteration rotation increment
   decks are bit-identical (UL is opt-in; without *DEPVAR the code
   path is untouched).
 - The full-ring deck `test/us45nlringclose2pi.inp`
-  (kappa*L = 2*pi, end moment, qau norm fix) is included as a
-  driver for the remaining issue; it is NOT committed with a
-  reference result because it does not converge yet (see next
-  paragraph).
+  (kappa*L = 2*pi, rotation-controlled via `*BOUNDARY` on the tip
+drilling dof, automatic increments, qau norm fix) is committed
+  WITH its reference result: after the conservative-residual
+  fix the TOTAL formulation closes the ring exactly (tip
+  (-10.000001,-1e-5), ry = 2*pi, 22 increments / ~4 iterations).
+  It no longer uses `*DEPVAR` (UL mode): under rotation control
+  the UL update stalls at a tip rotation of ~4.6 rad with
+  explosive residuals - the remaining open item of this section.
+  `us45nlringclose2pi.dat.ref` is the committed reference.
 
 **Resolved diagnosis (FIXED): the 1/2-rate was an inconsistent
 tangent caused by the non-conservative residual at finite
@@ -874,13 +953,15 @@ of the element energy (validated: symmetric FD Jacobian to
 annulus 149 -> 127; small-rotation decks unchanged).
 
 Remaining limitation (NOT the conservative formulation): the
-full-ring deck (kappa*L = 2*pi) still does not reach t = 1.
-Under the end moment that is physical (load control, limit
-point - cf. the semi-ring note below); with an imposed 2*pi
-end rotation it advances smoothly (2 iterations per
-increment) to a tip rotation of 4.6 rad and stalls - an
-updated-Lagrangian mode issue at large relative rotations,
-left as the open work item of this section.
+UL MODE of the full-ring deck (kappa*L = 2*pi, opt-in through
+`*DEPVAR`) does not reach t = 1: under rotation control it
+advances to a tip rotation of ~4.6 rad and then stalls with
+explosive residuals (1e9-1e12) and 1e3-sized rotation
+corrections - a parametrization/branch issue of the quaternion
+update at large relative rotations, left as the open work item
+of this section (lower priority: the total formulation now
+closes 2*pi with the conservative residual, so no committed
+benchmark needs UL).
 
 Earlier exclusions remain valid: line search (never active),
 stiffness reuse (ccx reassembles each iteration), drilling
