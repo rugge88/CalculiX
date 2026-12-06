@@ -322,3 +322,24 @@ One convention for every user element, no per-element hacks:
 - Verified: uniaxial plastic bar (UM7) nodal SXX = 14.5455 and
   EXX = 0.06 exactly (uniform field), locked in run.py CI cases;
   UM4 frd refs unchanged; US45NL dual-mode suite 22/22.
+
+## 15. State slots (xstate) and no-plastic pitfalls for UM6/UM7
+
+- **xstate layout**: US45 updated-Lagrangian (master PR #2) stores
+  the nodal rotation UNIT QUATERNION as xstate(1:4, node, elem) and
+  needs `*DEPVAR 4`; UM6/UM7 plasticity stores the 7-component flow
+  state per INTEGRATION POINT, xstate(1:7, ip, elem) with
+  INTEGRATIONPOINTS=20, and needs `*DEPVAR 7`. Same global array,
+  different granularity: the two mechanisms must not be combined in
+  one element, and a mixed model needs `*DEPVAR` >= max(4, 7).
+- **Segfault fixed** (UM6/UM7 deck with `*DEPVAR` but no `*PLASTIC`):
+  two pre-existing bugs, both in the no-plastic path:
+  1. `um6_flow_eps` read `nplicon(1,imat)` unconditionally; with
+     npmat_=0 the array is a dummy -> out-of-bounds read. Now guarded
+     by `npmat_.le.0` (same convention as `um4pl_active`).
+  2. `resultsmech_um6/um7` read `xstateini` and wrote `stx`/`eei`
+     unconditionally; during the internal-force call (iout=0) those
+     may be null/dummy pointers. Now: stini is read only when
+     `um4pl_active==1` (else zeroed), and stx/eei are written only
+     under `if(iout.gt.0)`, exactly like resultsmech_um4.
+  After the fix all no-plastic UM6/UM7 decks run clean (rc=0).

@@ -106,11 +106,22 @@
 !
 !     internal forces based on displacements
 !
-      do j=1,7
-        do ll=1,20
-          stini(j,ll)=xstateini(j,ll,i)
+!     without an active *PLASTIC card xstateini may be a dummy
+!     (null) pointer: do not access it; stini stays zero, which is
+!     irrelevant for the elastic path of um6_flow_eps
+      if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        do j=1,7
+          do ll=1,20
+            stini(j,ll)=xstateini(j,ll,i)
+          enddo
         enddo
-      enddo
+      else
+        do j=1,7
+          do ll=1,20
+            stini(j,ll)=0.d0
+          enddo
+        enddo
+      endif
       if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
         if(nstate_.lt.7.or.mi(1).lt.20) then
           write(*,*) '*ERROR in resultsmech_um6: UM6 needs state:'
@@ -125,14 +136,18 @@
       endif
 !
 !     element stress/strain output at the integration points
-!     (extrapolated to the nodes in extrapolate_um67)
+!     (extrapolated to the nodes in extrapolate_um67); only when
+!     output is requested (iout>0): stx/eei may be dummy pointers
+!     during the internal-force call
 !
-      do ll=1,20
-        do k=1,6
-          stx(k,ll,i)=sig20(k,ll)
-          eei(k,ll,i)=eps20(k,ll)
+      if(iout.gt.0) then
+        do ll=1,20
+          do k=1,6
+            stx(k,ll,i)=sig20(k,ll)
+            eei(k,ll,i)=eps20(k,ll)
+          enddo
         enddo
-      enddo
+      endif
 !
 !     internal forces based on displacements
 !

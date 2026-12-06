@@ -153,7 +153,13 @@
       Ceinv(6,6)=1.d0/gg
 !
       epleff=stn(7)
-      npts=nplicon(1,imat)
+!     npmat_ = 0: no *PLASTIC card anywhere, plicon/nplicon are
+!     dummy fields and must not be accessed
+      if(npmat_.le.0) then
+        npts=0
+      else
+        npts=nplicon(1,imat)
+      endif
 !
 !     elastic trial stress from the stored plastic strain
 !
