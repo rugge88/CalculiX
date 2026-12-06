@@ -82,3 +82,16 @@ gap** (US45 shows the route).
 4. Missing benchmarks: elastoplastic solid shaft torsion
    (T_p = 4/3 T_y, Case/Chilver/Ross); elastoplastic Lamé cylinder
    (Hill 1950 / Nadai 1950) vs S8R; UM7 large-rotation bending.
+
+## NLGEOM sweep finding (2026-12-06, corrected after review)
+
+Cantilever L=8, tip ux at imposed disp -2/-4/-6: C3D8 NLGEOM (TL)
+-0.2973 / -1.2242 / -3.1049; UM7 UL-pure -0.5634 / -2.0879 / -4.4944.
+The ~1.9x deviation is present already at 0.25L, so it is NOT a pure
+large-rotation effect: UL-pure as implemented computes eps =
+B(current)*v_total (double-counts geometry). Tested ueg = v-vold:
+breaks axial coupling (ux = 0). Proper fix = 3D corotational WITH state
+tracking. State-variable conflict to avoid: plastic state occupies
+xstate(1..7, gauss point) (read by extrapolate_um67); rotation
+quaternions (4/node x 8 nodes) must be allocated at xstate(8..39) with
+*DEPVAR 39. UM7 must work at large rotations AND elastoplastic.

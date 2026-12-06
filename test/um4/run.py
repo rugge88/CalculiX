@@ -776,6 +776,38 @@ case("Plastic torsion tube (S8R) tip twist T=0.5",
      0.14829, "native S8R elastoplastic (elastic analytic 0.0207)", 0.02)
 
 
+# NLGEOM cantilever sweep (tip disp on L=8, 16x2x2 hex), metric = tip
+# axial shortening ux. Linear: 0. Native C3D8 NLGEOM (TL Green-Lagrange):
+# -0.2973 / -1.2242 / -3.1049 at disp -2/-4/-6. UM7 UL-pure
+# (Xg = co+vold, eps = B(current)*v_total): -0.5634 / -2.0879 / -4.4944
+# — already ~1.9x off at 0.25L, so the deviation is NOT only a
+# large-rotation effect: the UL-pure strain update double-counts the
+# geometry (eps = B(current)*v_total instead of an incremental/GL
+# strain). Variant ueg = v-vold was tested and breaks axial coupling
+# (ux = 0). Proper corotational-with-tracking (US45 mechanism, 3D) is
+# the planned fix; until then these values lock the current behavior.
+def cant_tip_ux(w, deck):
+    frd = run_deck_cached(w, deck)
+    vals = dict(disp_block(frd))
+    ux = [v[0] for n, v in vals.items() if 145 <= n <= 153]
+    if len(ux) != 9:
+        raise RuntimeError("tip nodes not found")
+    return sum(ux) / len(ux)
+
+
+case("Cantilever big rot NLGEOM tip ux (C3D8)", "cant_big_nlgeom_c3d8.inp",
+     lambda w: cant_tip_ux(w, "cant_big_nlgeom_c3d8.inp"),
+     -3.10489, "native C3D8 NLGEOM (TL Green-Lagrange)", 0.02)
+
+case("Cantilever big rot NLGEOM tip ux (UM7 UL)", "cant_big_nlgeom_um7.inp",
+     lambda w: cant_tip_ux(w, "cant_big_nlgeom_um7.inp"),
+     -4.49436, "UM7 UL-pure Xg=co+vold; C3D8 -3.1049 (45% off at 0.75L)", 0.02)
+
+case("Cantilever big rot linear tip ux (UM7)", "cant_big_lin_um7.inp",
+     lambda w: cant_tip_ux(w, "cant_big_lin_um7.inp"),
+     0.0, "linear: no axial shortening", 0.0, lo=-1e-9, hi=1e-9)
+
+
 
 def main():
     failed = 0

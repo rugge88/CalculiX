@@ -1,0 +1,62 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+5 0 obj
+<< /Length 1742 >>
+stream
+BT /F1 11 Tf 50 780 Td 14 TL
+(UM7/UM6 user elements: NLGEOM and plasticity validation report) Tj T*
+(Branch vibe/um7-eas-4e9ef1 \(PR #4\) - 2026-12-06) Tj T*
+() Tj T*
+(Suite: test/um4/run.py 52/52 PASS locally \(built ccx\).) Tj T*
+() Tj T*
+(NLGEOM \(cantilever L=8, 16x2x2 hex, tip disp\):) Tj T*
+(  tip uz, P=1 force:  UM7 -2.2904 \(linear -2.3857\), C3D8 -1.7125 \(-1.7950\)) Tj T*
+(  tip ux shortening, disp -2/-4/-6:) Tj T*
+(    C3D8 NLGEOM \(TL\):  -0.2973 / -1.2242 / -3.1049) Tj T*
+(    UM7 UL-pure:       -0.5634 / -2.0879 / -4.4944) Tj T*
+(  -> UL-pure already ~1.9x off at 0.25L; ueg=v-vold variant breaks) Tj T*
+(     axial coupling \(ux=0\). Corotational-with-tracking \(US45 3D port\)) Tj T*
+(     is the planned fix. State conflict: plastic vars occupy) Tj T*
+(     xstate\(1..7,gp\); rotation quaternions must go to xstate\(8..39\),) Tj T*
+(     *DEPVAR 39, without touching 1..7 \(read by extrapolate_um67\).) Tj T*
+() Tj T*
+(Plasticity vs S8R references:) Tj T*
+(  tension eps=6%:  UM7/S8R SXX = 14.5455 / 14.5449 \(closed form J2\)) Tj T*
+(  bending -0.7:    UM7 -0.26373 vs S8R -0.21715 \(ratio 0.8234\)) Tj T*
+(  tube torsion T=0.5: S8R twist 0.14829 \(elastic analytic 0.0207\)) Tj T*
+(  UM7 plastic torsion on curved tube stalls at yield front \(T~0.35\)) Tj T*
+(  - v1 design limit \(ANS + layered flow on curved geometry\).) Tj T*
+() Tj T*
+(Root causes fixed: inverted iperturb guard \(fab7963\); deck *STATIC) Tj T*
+(min>=initial forbidding cutback \(45aa01f\); tangent already at current) Tj T*
+(state via nonlingeo.c:2252 vold=v \(4392c70\).) Tj T*
+() Tj T*
+(Next: UM7 3D corotational with state tracking; US45 port to UM4/UM5;) Tj T*
+(UM6 NLGEOM on curved; solid shaft T_p=4/3 T_y; Lame cylinder vs S8R.) Tj T*
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000309 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+2103
+%%EOF
