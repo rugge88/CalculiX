@@ -28,7 +28,7 @@ Ogni cartella `NN_<nome>/` contiene:
 ## Riepilogo S8R
 Vedi `S8R_RIEPILOGO.md` per la tabella consolidata di S8R su tutti i benchmark
 (modello intero): 01 → 0.2%, 02 → 1.9%, 03 → curva Sze, 04 → 2.2%.
-UM6/UM7 (branch `vibe/um7-eas-4e9ef1`) testati sul modello intero di 01:
+UM4=MITC4+ (branch `vibe/um7-eas-4e9ef1`) supera il lock: 01 intero 1.26% a n=32, 04 intero 2.45% a 48×96 (convergenza monotona). UM6/UM7 testati sul modello intero di 01:
 non convergono al rif. (locking residuo su guscio curvo) — vedi SCHEDA 01.
 
 ## Finding principale (aggiornato)

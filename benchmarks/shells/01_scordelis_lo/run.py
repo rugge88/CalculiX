@@ -24,7 +24,7 @@ IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 W_REF = -0.3024
 MESHES = (8, 16, 24, 32)
-ELTYPES = ("S8R", "US45")
+ELTYPES = tuple(os.environ.get("ELTYPES", "S8R,US45").split(","))
 MODE = "full"  # modello intero: no piani di simmetria su shell ccx
 
 

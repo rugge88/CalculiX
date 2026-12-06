@@ -19,6 +19,7 @@ Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk`.
 ## Analisi
 - Modello a **ottavo con simmetrie**: ≈ −5.3…−5.8×10⁻⁵ (~3× il rif). Modello **intero 360°** (S8R 16×32, carico P=1 al centro): **−1.785e−5 vs −1.8248e−5 (2.2%)** ✅ — la causa non è il drilling ma le BC di simmetria su shell ccx (vedi SCHEDA 01, causa radice verificata).
 - MITC4 (Kratos/FieldCraft) arriva a −1.80e−5 (1.15%). Modello intero: S8R **−1.8227e−5 a 24×48 (0.12%)** ✅. **US45 sul modello intero NON converge**: −7.3e−7/−1.55e−6/−2.41e−6 a 8×16/16×32/24×48 (87–96% rigido) — con carico puntuale + diaframmi US45 resta lockato; il plateau −5.7e−5 sull'ottavo era invece l'artefatto di simmetria.
+- **UM4 = MITC4+ (branch um7-eas) sul modello intero**: −6.997e−6 / −1.368e−5 / −1.603e−5 / −1.702e−5 / −1.780e−5 a 8×16…48×96 → **2.45% a 48×96, convergenza monotona al rif.** ✅ MITC4+ supera il lock (vs US45 bloccato a 87–96%).
 - Verifica di consistenza: BC e carico verificati contro la definizione standard (ottavo, quarto di pinch).
 
 ## Riproduzione

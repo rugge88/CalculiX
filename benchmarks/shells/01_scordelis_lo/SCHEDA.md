@@ -29,6 +29,7 @@ Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + ca
 - Conseguenza: il "drilling soft" attribuito agli elementi era in realtà artefatto delle BC di simmetria. Stesso fenomeno sul caso 04 (cilindro intero: −1.785e−5 vs rif −1.8248e−5, 2.2% ✅; ottavo con simmetrie: −5.8e−5).
 - **S3** converge lentamente e in modo non monotono verso valori più alti del riferimento (−0.385 a n=192); resta lo scostamento maggiore a mesh fini.
 - Verifica di consistenza fatta: carico totale = q·A, modello semi-intero senza simmetria in x dà −0.4019 (coerente col quarto); modo rigido in z eliminato con uy=uz=0 ai diaframmi.
+- Variante **UM4 = MITC4+ (branch um7-eas) sul modello INTERO**: −0.2676/−0.2913/−0.2966/−0.2986 a n=8/16/24/32 (1.26% a n=32, in convergenza) ✅ — la membrana assumed-strain MITC4+ non locka.
 - Variante **US45 sul modello INTERO** (user shell corotazionale con 6 gdl reali per nodo, in master): **converge al riferimento** — −0.2683/−0.2941/−0.2994/−0.3012 a n=8/16/24/32 (0.40% a n=32) ✅. Il plateau soft −0.41 era solo l'artefatto delle BC di simmetria (gli user element non sono espansi in solidi, quindi non soffrono il drilling via knots). C3D8R (1 strato) lock-a e non converge.
 - Conclusione aggiornata: su modello intero S8R e US45 raggiungono −0.3024 entro 0.2–0.4%; gli shell ccx S4/S8/S8R sono espansi in solidi con rotazioni via knots/MPC (doc/NOTES-US45-COROTATIONAL.md).
 
