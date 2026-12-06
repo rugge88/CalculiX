@@ -48,7 +48,7 @@
      &  iendset(*),ialset(*),ntie,integerglob(*),nasym,
      &  nplicon(0:ntmat_,*),nplkcon(0:ntmat_,*),npmat_,nstate_,
      &  ielprop,nelemload(2,*),nload,idist,ithermal(2),iexpl,
-     &  nelem,nmethod,iperturb,ntmat_,ncmat_,intscheme,
+     &  nelem,nmethod,iperturb(2),ntmat_,ncmat_,intscheme,
      &  istep,iinc,mass,stiffness,buckling,rhsi,nbody,imat,nope,
      &  indexe,konl(8),i,j,ll
 !
@@ -91,6 +91,11 @@
       do i=1,8
         do j=1,3
           Xg(i,j)=co(j,konl(i))
+!     NLGEOM: use the current configuration (same convention as
+!     the native elements in e_c3d: q = xl + voldl)
+          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+            Xg(i,j)=Xg(i,j)+vold(j,konl(i))
+          endif
         enddo
       enddo
 !

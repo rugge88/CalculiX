@@ -91,6 +91,10 @@
       do k=1,8
         do j=1,3
           Xg(k,j)=co(j,konl(k))
+!     NLGEOM: current configuration (e_c3d convention q = xl + voldl)
+          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+            Xg(k,j)=Xg(k,j)+vold(j,konl(k))
+          endif
           ueg(j+3*(k-1))=v(j,konl(k))
         enddo
       enddo

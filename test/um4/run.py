@@ -670,6 +670,37 @@ case("Uniaxial bar UM7: nodal EXX (frd extrapolation)",
      0.06, "imposed tip displacement / L", 0.01)
 
 
+# NLGEOM check on a 16x2x2 hex cantilever (L=8, 1x1 section, E=1000,
+# nu=0.3, tip load P=1 in -z): UM7 must respond to NLGEOM (tip uz
+# differs from its linear value -2.2904) and stay consistent with the
+# native C3D8 NLGEOM trend. UM6/C3D8 lock in bending (linear ~-1.75),
+# UM7 is locking-free.
+def cant_tip_uz(w, deck):
+    frd = run_deck_cached(w, deck)
+    vals = dict(disp_block(frd))
+    uz = [v[2] for n, v in vals.items() if 145 <= n <= 153]
+    if len(uz) != 9:
+        raise RuntimeError("tip nodes not found")
+    return sum(uz) / len(uz)
+
+
+case("Cantilever NLGEOM tip uz (UM7)", "cant_nlgeom_um7.inp",
+     lambda w: cant_tip_uz(w, "cant_nlgeom_um7.inp"),
+     -2.29040, "UM7 linear -2.38570; C3D8 NLGEOM -1.71254 (locks)", 0.02)
+
+case("Cantilever linear tip uz (UM7)", "cant_lin_um7.inp",
+     lambda w: cant_tip_uz(w, "cant_lin_um7.inp"),
+     -2.38570, "beam theory PL^3/(3EI) = -2.048 + shear/mesh", 0.02)
+
+case("Cantilever NLGEOM tip uz (UM6)", "cant_nlgeom_um6.inp",
+     lambda w: cant_tip_uz(w, "cant_nlgeom_um6.inp"),
+     -1.75252, "UM6 linear -1.79500; C3D8 NLGEOM -1.71254", 0.02)
+
+case("Cantilever NLGEOM tip uz (C3D8)", "cant_nlgeom_c3d8.inp",
+     lambda w: cant_tip_uz(w, "cant_nlgeom_c3d8.inp"),
+     -1.71254, "C3D8 linear -1.79500 (native NLGEOM reference)", 0.02)
+
+
 
 def main():
     failed = 0

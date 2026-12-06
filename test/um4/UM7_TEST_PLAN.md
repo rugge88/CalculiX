@@ -83,4 +83,30 @@ frame; Cook N=16 with UM7 kinematics must reach **tip uy >= 20.0**
 Known v1 limits: membrane ANS mapped in global xy (correct for shells in
 the xy plane, e.g. Cook; curved geometry like the cylinder needs the
 warped-path frame — v2, see um4w_sub.f precedent); plastic convergence on
-curved membrane (B2b) stalls — v2; NLGEOM no-op (see plan).
+curved membrane (B2b) stalls — v2.
+
+## M4 NLGEOM (2026-12-06, locally built ccx)
+
+Question: does UM7 work natively with NLGEOM? Answer: **yes**, after
+fixing an inverted `iperturb` guard in the first attempt (the guard
+`(iperturb(1).ne.1).and.(iperturb(2).ne.1)` applied co+vold in LINEAR
+steps and skipped it in NLGEOM steps, breaking 9 regression cases; the
+correct "geometrically nonlinear active" test is
+`(iperturb(1).eq.1).or.(iperturb(2).eq.1)`, cf. e_c3d.f:354 and
+steps.f: NLGEOM sets iperturb(2)=1). With the fix, Xg = co + vold in
+e_c3d_um6/um7 and resultsmech_um6/um7, i.e. the element tangent and the
+stress output are evaluated on the current configuration.
+
+Benchmark: hex cantilever L=8, 1x1 section, 16x2x2 mesh, E=1000, nu=0.3,
+tip load P=1 in -z (decks `cant_{lin,nlgeom}_{um6,um7,c3d8}.inp`):
+
+| deck | linear | NLGEOM | NLGEOM/linear |
+|---|---|---|---|
+| UM7 | -2.38570 | -2.29040 | 0.960 |
+| UM6 | -1.79500 | -1.75252 | 0.977 |
+| C3D8 (native) | -1.79500 | -1.71254 | 0.954 |
+
+UM7 responds to NLGEOM with the same sign and magnitude of the geometric
+effect as native C3D8 (slight stiffening), while keeping its locking-free
+level (UM7 ~25% larger deflection than locking C3D8/UM6). New regression
+cases in `run.py` lock all four values; full suite: 44/44 PASS.
