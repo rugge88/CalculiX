@@ -244,8 +244,10 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
           call exit(201)
         endif
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
-          write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity'
-          write(*,*) '       not yet supported for UM4/UM5'
+          write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity not'
+          write(*,*) '       yet supported for UM4/UM5 (cora_fint is'
+          write(*,*) '       elastic-only, K*u based; needs the layered'
+          write(*,*) '       plastic fint projected with P)'
           call exit(201)
         endif
         do k=1,nope

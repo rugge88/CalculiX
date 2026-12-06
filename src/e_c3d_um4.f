@@ -447,7 +447,8 @@
         endif
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
           write(*,*) '*ERROR in e_c3d_um4: NLGEOM+plasticity not yet'
-          write(*,*) '       supported for UM4/UM5'
+          write(*,*) '       supported for UM4/UM5 (cora_fint is'
+          write(*,*) '       elastic-only, K*u based)'
           call exit(201)
         endif
         do i=1,nope
