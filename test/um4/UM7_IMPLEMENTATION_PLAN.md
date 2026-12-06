@@ -123,3 +123,22 @@ lapack/arpack/spooles, CMake). UM7 wired as TYPE=UM7:
 Build fix needed: um4w_mod module moved to top of um4w_sub.f (gfortran
 cannot USE a module defined later in the same file); mastruct.c user-
 element type lists extended with M7.
+
+## NLGEOM status (verified 2026-12-06) — NOT supported, by design of the user-element interface
+
+Test: `cook_um7_n16.inp` with `*STEP, NLGEOM` runs without error but gives
+tip uy = 22.5174, **identical to the linear run** — NLGEOM is a no-op.
+
+Code-level reason: in `src/mafillsm.f` user elements are called as
+`call e_c3d_u(co, ...)` with the REFERENCE coordinates only (plus `vold`
+displacements); native elements compute the current geometry `co+v`
+internally in `e_c3d`, user elements do not get it. `e_c3d_um7` reads
+only `co`, so the kinematics stay small-strain. (Same limitation as
+UM4/UM5/UM6: "linear static only" in README.md.)
+
+Path to enable NLGEOM on UM7 (future task, NOT in this PR): build the
+element geometry from `co + vold` (updated Lagrangian) or use a
+corotational frame inside the element — template: branch
+`vibe/us45-nlgeom-corr` (PR #2, US45 corotational NLGEOM). Validation
+would need a large-displacement case (e.g. Cook with larger load or an
+inflated panel) where NLGEOM and linear results must differ.
