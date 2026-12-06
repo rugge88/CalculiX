@@ -9,13 +9,30 @@
 !     Prototype gate: Cook N=16 tip uy = 22.52 (see
 !     test/um4/verify_um7_mitc4p.py and UM7_IMPLEMENTATION_PLAN.md).
 !
-!     B-matrix with MITC4+ assumed membrane rows
+!     B-matrix with MITC4+ assumed membrane rows.
+!     Two paths, switched on the mid-surface quad normal nrm at the
+!     element center:
+!     - |nrm_z| ~ 1 (flat horizontal shell): um4_Bm output used directly
+!       as global xx,yy,gxy (validated: Cook N=16 = 22.5174);
+!     - otherwise (warped/curved): local orthonormal frame
+!       e1=g1/|g1|, e2=nrm x e1, e3=nrm at (xi,eta) on the mid-surface
+!       quad; compatible B rotated to local (Bl = T B), membrane rows
+!       (1,2,4) replaced by the MITC4+ assumed strain converted with the
+!       um4w convention (Tm from the duals at (xi,eta)), rotated back
+!       (B = T^T Bl). Validated on the elastic B2b cylinder.
 !
       subroutine um7_bmat_ans(X,xi,eta,zet,B,detJ,Bv)
       implicit none
       real*8 X(8,3),xi,eta,zet,B(6,24),detJ,Bv(24)
-      real*8 Xq(4,3),gam(4),ET(3,12,4),bm(3,24)
-      integer i,d
+      real*8 Xq(4,3),gam(4),ET(3,12,4),EAB(3,12),bm(3,24)
+      real*8 dNr(4),dNs(4),g1(3),g2(3),c(3),nrm(3)
+      real*8 At(3,3),Bt(3,3),Ainv(3,3),det
+      real*8 E(3,3),T(6,6),Bl(6,24)
+      real*8 ga1,ga2,gb1,gb2,Tm(3,3)
+      real*8 e1v(3),e2v(3),e3v(3)
+      real*8 e1,e2,e3
+      integer i,j,d,n,ia,ib
+      logical warped
 !
       call um6_bmat(X,xi,eta,zet,B,detJ,Bv)
 !
@@ -27,19 +44,182 @@
       enddo
       call um4_center(Xq,gam)
       call um4_tri_et(Xq,gam,ET)
-      call um4_Bm(Xq,ET,xi,eta,bm)
 !
-!     map the shell membrane matrix bm(3,24) (6 dof/node, translations
-!     in 6*(i-1)+1..3) onto the hex dofs: u_quad(i) = 0.5*(u_i+u_{i+4}).
-!     um4_Bm returns cartesian membrane strains (xx,yy,gxy) directly.
+!     quad normal at the center decides the path
+      dNr(1)=-0.25d0
+      dNr(2)=+0.25d0
+      dNr(3)=+0.25d0
+      dNr(4)=-0.25d0
+      dNs(1)=-0.25d0
+      dNs(2)=-0.25d0
+      dNs(3)=+0.25d0
+      dNs(4)=+0.25d0
+      do d=1,3
+        g1(d)=0.d0
+        g2(d)=0.d0
+        do i=1,4
+          g1(d)=g1(d)+dNr(i)*Xq(i,d)
+          g2(d)=g2(d)+dNs(i)*Xq(i,d)
+        enddo
+      enddo
+      call um4_cross(g1,g2,c)
+      det=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+      warped = dabs(c(3)/det).lt.0.9999d0
+!
+      if(.not.warped) then
+!     flat path: um4_Bm output directly as global xx,yy,gxy
+        call um4_Bm(Xq,ET,xi,eta,bm)
+        do i=1,4
+          do d=1,3
+            B(1,3*(i-1)+d)=0.5d0*bm(1,6*(i-1)+d)
+            B(1,3*(i+3)+d)=0.5d0*bm(1,6*(i-1)+d)
+            B(2,3*(i-1)+d)=0.5d0*bm(2,6*(i-1)+d)
+            B(2,3*(i+3)+d)=0.5d0*bm(2,6*(i-1)+d)
+            B(4,3*(i-1)+d)=0.5d0*bm(3,6*(i-1)+d)
+            B(4,3*(i+3)+d)=0.5d0*bm(3,6*(i-1)+d)
+          enddo
+        enddo
+        return
+      endif
+!
+!     warped path: local frame and duals at (xi,eta)
+      dNr(1)=-0.25d0*(1.d0-eta)
+      dNr(2)=+0.25d0*(1.d0-eta)
+      dNr(3)=+0.25d0*(1.d0+eta)
+      dNr(4)=-0.25d0*(1.d0+eta)
+      dNs(1)=-0.25d0*(1.d0-xi)
+      dNs(2)=-0.25d0*(1.d0+xi)
+      dNs(3)=+0.25d0*(1.d0+xi)
+      dNs(4)=+0.25d0*(1.d0-xi)
+      do d=1,3
+        g1(d)=0.d0
+        g2(d)=0.d0
+        do i=1,4
+          g1(d)=g1(d)+dNr(i)*Xq(i,d)
+          g2(d)=g2(d)+dNs(i)*Xq(i,d)
+        enddo
+      enddo
+      call um4_cross(g1,g2,c)
+      det=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+      do d=1,3
+        nrm(d)=c(d)/det
+        e3v(d)=nrm(d)
+      enddo
+      det=dsqrt(g1(1)*g1(1)+g1(2)*g1(2)+g1(3)*g1(3))
+      do d=1,3
+        e1v(d)=g1(d)/det
+      enddo
+      call um4_cross(e3v,e1v,e2v)
+      do d=1,3
+        E(d,1)=e1v(d)
+        E(d,2)=e2v(d)
+        E(d,3)=e3v(d)
+      enddo
+      do d=1,3
+        At(d,1)=g1(d)
+        At(d,2)=g2(d)
+        At(d,3)=nrm(d)
+      enddo
+      do d=1,3
+        do i=1,3
+          Bt(d,i)=At(i,d)
+        enddo
+      enddo
+      call um4_inv3(Bt,Ainv,det)
+!     duals g~^1, g~^2 = columns 1,2 of Ainv; local components
+      ga1=Ainv(1,1)*e1v(1)+Ainv(2,1)*e1v(2)+Ainv(3,1)*e1v(3)
+      ga2=Ainv(1,2)*e1v(1)+Ainv(2,2)*e1v(2)+Ainv(3,2)*e1v(3)
+      gb1=Ainv(1,1)*e2v(1)+Ainv(2,1)*e2v(2)+Ainv(3,1)*e2v(3)
+      gb2=Ainv(1,2)*e2v(1)+Ainv(2,2)*e2v(2)+Ainv(3,2)*e2v(3)
+      Tm(1,1)=ga1*ga1
+      Tm(1,2)=2.d0*ga1*ga2
+      Tm(1,3)=ga2*ga2
+      Tm(2,1)=gb1*gb1
+      Tm(2,2)=2.d0*gb1*gb2
+      Tm(2,3)=gb2*gb2
+      Tm(3,1)=2.d0*ga1*gb1
+      Tm(3,2)=2.d0*(ga1*gb2+ga2*gb1)
+      Tm(3,3)=2.d0*ga2*gb2
+!
+!     assumed covariant membrane strain at (xi,eta)
+      do n=1,12
+        do i=1,3
+          EAB(i,n)=0.25d0*(ET(i,n,1)+ET(i,n,2)+ET(i,n,3)+ET(i,n,4))
+     &            +0.5d0*(ET(i,n,4)-ET(i,n,3))*xi
+     &            +0.5d0*(ET(i,n,2)-ET(i,n,1))*eta
+        enddo
+      enddo
+!
+!     strain rotation global->local: eps_l = T eps_g (E columns are
+!     the local axes in global components)
+      do i=1,3
+        do j=1,3
+          if(i.eq.j) then
+            T(i,i)=E(1,i)*E(1,i)+E(2,i)*E(2,i)+E(3,i)*E(3,i)
+          else
+            T(i,j)=2.d0*(E(1,i)*E(1,j)+E(2,i)*E(2,j)+E(3,i)*E(3,j))
+          endif
+        enddo
+      enddo
+      T(4,1)=2.d0*E(1,1)*E(2,1)
+      T(4,2)=2.d0*E(1,2)*E(2,2)
+      T(4,3)=2.d0*E(1,3)*E(2,3)
+      T(4,4)=E(1,1)*E(2,2)+E(1,2)*E(2,1)
+      T(4,5)=E(1,2)*E(2,3)+E(1,3)*E(2,2)
+      T(4,6)=E(1,3)*E(2,1)+E(1,1)*E(2,3)
+      T(5,1)=2.d0*E(2,1)*E(3,1)
+      T(5,2)=2.d0*E(2,2)*E(3,2)
+      T(5,3)=2.d0*E(2,3)*E(3,3)
+      T(5,4)=E(2,1)*E(3,2)+E(2,2)*E(3,1)
+      T(5,5)=E(2,2)*E(3,3)+E(2,3)*E(3,2)
+      T(5,6)=E(2,3)*E(3,1)+E(2,1)*E(3,3)
+      T(6,1)=2.d0*E(3,1)*E(1,1)
+      T(6,2)=2.d0*E(3,2)*E(1,2)
+      T(6,3)=2.d0*E(3,3)*E(1,3)
+      T(6,4)=E(3,1)*E(1,2)+E(3,2)*E(1,1)
+      T(6,5)=E(3,2)*E(1,3)+E(3,3)*E(1,2)
+      T(6,6)=E(3,3)*E(1,1)+E(3,1)*E(1,3)
+!
+!     compatible B in local axes
+      do i=1,6
+        do n=1,24
+          Bl(i,n)=0.d0
+          do ia=1,6
+            Bl(i,n)=Bl(i,n)+T(i,ia)*B(ia,n)
+          enddo
+        enddo
+      enddo
+!
+!     replace membrane rows (local 1=xx, 2=yy, 4=gxy) by Tm @ EAB,
+!     mapped quad dof n=3*(i-1)+d -> hex dofs with u_quad=0.5(u_i+u_{i+4})
       do i=1,4
         do d=1,3
-          B(1,3*(i-1)+d)=0.5d0*bm(1,6*(i-1)+d)
-          B(1,3*(i+3)+d)=0.5d0*bm(1,6*(i-1)+d)
-          B(2,3*(i-1)+d)=0.5d0*bm(2,6*(i-1)+d)
-          B(2,3*(i+3)+d)=0.5d0*bm(2,6*(i-1)+d)
-          B(4,3*(i-1)+d)=0.5d0*bm(3,6*(i-1)+d)
-          B(4,3*(i+3)+d)=0.5d0*bm(3,6*(i-1)+d)
+          n=3*(i-1)+d
+          e1=0.d0
+          e2=0.d0
+          e3=0.d0
+          do ia=1,3
+            e1=e1+Tm(1,ia)*EAB(ia,n)
+            e2=e2+Tm(2,ia)*EAB(ia,n)
+            e3=e3+Tm(3,ia)*EAB(ia,n)
+          enddo
+          Bl(1,3*(i-1)+d)=0.5d0*e1
+          Bl(1,3*(i+3)+d)=0.5d0*e1
+          Bl(2,3*(i-1)+d)=0.5d0*e2
+          Bl(2,3*(i+3)+d)=0.5d0*e2
+          Bl(4,3*(i-1)+d)=0.5d0*e3
+          Bl(4,3*(i+3)+d)=0.5d0*e3
+        enddo
+      enddo
+!
+!     back to global axes: B = T^T Bl
+      do i=1,6
+        do n=1,24
+          Bv(n)=0.d0
+          do ia=1,6
+            Bv(n)=Bv(n)+T(ia,i)*Bl(ia,n)
+          enddo
+          B(i,n)=Bv(n)
         enddo
       enddo
       return
