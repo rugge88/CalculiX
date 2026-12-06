@@ -160,3 +160,25 @@ native C3D8 35/15 (~2.3), S8R 34/17 (~2.0) — on par with native. The
 earlier "poor convergence" was entirely the deck's *STATIC min>=initial
 forbidding cutback, not the element. TODO (optional, not needed for
 correctness): pass `v` explicitly to e_c3d_um6/um7 for clarity.
+
+## M6 NLGEOM resolution (2026-12-06): TL Green-Lagrange for solids, corotational for shells
+
+The M4 "UL-pure" NLGEOM (Xg = co+vold, eps = B(current)*v_total) was
+later shown to double-count rigid-body rotation in the solids: at
+0.75L imposed tip displacement UM7 gave ux = -4.4944 vs C3D8 NLGEOM
+-3.1049. Single-element-frame corotational attempts on UM7 converged
+but filtered intra-element bending (uz -0.147 vs -2.386 linear).
+Literature (Unical: Liguori/Zucco/Madeo 2024, Magisano et al. 2018)
+confirms 3D solid-shells use **TL + Green-Lagrange + PK2**,
+displacement-only — no corotational frame needed for solids.
+
+Shipped NLGEOM modes (all validated vs native references, run.py):
+
+| element | NLGEOM mode | validation |
+|---|---|---|
+| UM6/UM7 (3D solids) | **TL Green-Lagrange** (E=0.5(F^T F-I), PK2, X0=co, u=v; `um7_bmat_gl`, icora on iperturb(2)=1, K_geo in tangent) | cantilever P=1: -1.71252 vs C3D8 -1.71254; big rot 0.75L: -3.10491 vs -3.10489; 90-deg arch: UM6=UM7=C3D8 -0.54961; plastic+NLGEOM flat bending converges (-0.26373) |
+| UM4/UM5 (shells) | **corotational (cora2d, US45 engine), flat elastic path**; pure (no quaternion state tracking) so no xstate conflict with UM5 plastic state | strip P=-1: UM4=UM5 -5.98995 vs S8R -5.97916 (0.2%); 0.75L imposed: ux -3.52431 vs S8R -3.55014 (0.7%) |
+
+Open NLGEOM items: (a) UM4/UM5 warped-path corotational, (b) UM4/UM5
+plastic+NLGEOM (flat), (c) UM6/UM7 plastic on curved at high load
+(B2b/tube-torsion yield-front stall, v1 design limit).
