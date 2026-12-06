@@ -109,3 +109,15 @@ in the corotational frame, plus quaternion state tracking at
 xstate(8..39) (*DEPVAR 39) for the with-tracking variant. Reverted to
 keep the branch green; UL-pure NLGEOM (fab7963) remains the shipped
 mode, validated on the sweep (see locked values in run.py).
+
+## UM7 3D corotational attempt 2 (2026-12-06, reverted)
+
+Single element frame (R = polar factor of F at element center, verified
+vs numpy: 1e-16), corrected corotational strain eps = sym(R^T F) - I
+(= U - I, verified zero for rigid rotation, 2e-17). Wired with FD
+tangent. Results: converges (imposed uz OK) but physically wrong —
+tip ux ~ 0 (vs C3D8 -0.297 at disp -2) and P=1 tip uz -0.147 (vs
+linear -2.386): the single element frame filters intra-element bending
+curvature as if rigid. Conclusion: needs per-gauss-point frames or the
+TL Green-Lagrange measure; element-level single-frame corotational is
+not sufficient for bending-dominated solids. Reverted; branch green.
