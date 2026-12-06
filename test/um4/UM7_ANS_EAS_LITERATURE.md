@@ -94,3 +94,13 @@ the local shell frame, optionally plus a small EAS set**.
 4. Watch hourglassing: EAS/ANS enhancements need the usual stabilization
    if reduced integration is ever introduced; with full 2x2x2 the Wilson
    modes are hourglass-free but insufficient alone.
+
+## 2026-12-06 update (exact equations + solid-specific references)
+
+- Ko, Lee & Bathe 2016 (Comput. Struct. 169): Eq. (15) transport
+  ẽ_ij = e_kl (g_i·g~^k)(g_j·g~^l); Eq. (19) assumed membrane strain
+  (no rs term). Verified against our um4_tri_et/EAB implementation.
+- Ko & Bathe 2018, 3D-MITC8, Comput. Struct. 202, 85-104 — assumed strain
+  8-node hex from truss idealization: the principled reference for UM7.
+- Ko, Lee & Bathe 2017 (Comput. Struct. 182, 404-418): improved 3D tying
+  positions for distorted curved meshes.
