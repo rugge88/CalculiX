@@ -110,3 +110,16 @@ Cook N=16 tip uy = **22.5174** (gate >= 20.0; plain UM6 8.5327, C3D8I
 Note: `um4_Bm`'s T-matrix already yields cartesian (global xy) strains
 for a flat shell — no extra frame rotation. Simple edge-midpoint tying
 variants (`verify_um7_ans.py`) only reach ~8-9: not sufficient.
+
+## M2 result (2026-12-06) — UM7 WORKS IN CCX
+
+Built ccx locally (micromamba toolchain: gfortran 16.2, conda-forge
+lapack/arpack/spooles, CMake). UM7 wired as TYPE=UM7:
+- Cook N=16: **tip uy = 22.5174** (gate >= 20; UM6 8.5327, C3D8I 22.44,
+  MITC4+ 23.410) — identical to the M1 Python prototype.
+- Uniaxial bar eps=6% (plastic): RFx = **1.45455** exact (flow theory
+  intact under the ANS membrane).
+- Full test/um4/run.py suite: all cases PASS, UM6 lock unchanged.
+Build fix needed: um4w_mod module moved to top of um4w_sub.f (gfortran
+cannot USE a module defined later in the same file); mastruct.c user-
+element type lists extended with M7.
