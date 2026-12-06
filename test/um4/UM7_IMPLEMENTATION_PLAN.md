@@ -1,0 +1,102 @@
+# UM7 implementation plan (UM6 + ANS anti-locking)
+
+Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
+Basis: `UM6_LOCKING_VERIFICATION.md` (locking reproduced: Cook N=16
+8.5327; Wilson modes only 9.1) and `UM7_ANS_EAS_LITERATURE.md`.
+
+## 1. Design decision
+
+**UM7 = UM6 with ANS (assumed natural strain / MITC-type) interpolation of
+the in-plane membrane strains (and transverse shear) in a local shell
+frame at each Gauss point.** Pure assumed-strain modification of the
+B-matrix — NOT a mixed EAS with extra fields:
+
+- no new state variables: `*DEPVAR 7` and the per-point state layout of
+  UM6 are unchanged;
+- the layered 3D J2 flow-theory update (`um6_flow_eps`) and its exact
+  consistent tangent carry over unchanged; the element tangent is simply
+  `int B_ans^T Ct B_ans`;
+- no B-bar (already tried and removed on UM6: stalls Newton at the plastic
+  front — `UM4_CONVENTIONS.md` section 12).
+
+Rationale: verification showed Wilson/EAS internal modes do not cure the
+trapezoidal / membrane-curvature locking of faceted curved geometry
+(8.53 -> 9.1), while ANS/MITC reaches the 22-23 range (C3D8I 22.44, UM4
+MITC4+ 23.41). Literature: Bathe & Dvorkin 1984/85/86, Park & Stanley 1986,
+Alves de Sousa & Valente 2008, Schwarze & Reese 2011.
+
+## 2. Kinematics
+
+- 8-node trilinear hex, 24 dofs, C3D8 node order (same as UM6).
+- Quadrature unchanged: 2x2 in-plane Gauss x 5 Simpson layers
+  (`INTEGRATIONPOINTS=20`, `kk=(gp-1)*5+layer`).
+- Local shell frame per in-plane Gauss point from the covariant in-plane
+  basis (g1, g2) and normal g3 — same approach as the UM4 warped path
+  (`um4w_sub.f`: averaged nodal directors, orthonormalized frame).
+- ANS: membrane strains eps_11, eps_22, gamma_12 (and transverse shear
+  gamma_13, gamma_23) computed at tying points (edge/face midpoints,
+  Bathe-Dvorkin MITC4 style — the scheme already used by UM4 in
+  `um4_Bs_ANS` / `um4_Bm`) and interpolated to the Gauss points in the
+  local frame; thickness strain eps_33 stays compatible (continuum
+  element, no thickness locking issue at these aspect ratios).
+
+## 3. Files
+
+| file | change |
+|---|---|
+| `src/um7_sub.f` | NEW: `um7_shp`, `um7_frame`, `um7_bmat_ans`, `um7_K`, `um7_fint`; calls `um6_flow_eps` for the constitutive update |
+| `src/e_c3d_um7.f` | NEW: element driver (copy of `e_c3d_um6.f`, TYPE=UM7) |
+| `src/resultsmech_um7.f` | NEW: stress/strain recovery with the same ANS B-matrix |
+| `src/e_c3d_u.f` | dispatch `lakonl(2:3).eq.'M7'` -> `e_c3d_um7` |
+| `src/resultsmech_u.f` | dispatch UM7 -> `resultsmech_um7` |
+| `src/mastruct.c` | UM7 branch like UM6 (hexa8 topology) |
+| `src/frd.c` | UM7 output branch like UM6 |
+| `src/mafillsmcs.f` | include UM7 in the user-element condition |
+| `src/Makefile.inc` | add um7_sub.f / e_c3d_um7.f / resultsmech_um7.f (CMake globs src/*.f automatically) |
+| `test/um4/decks/` | new UM7 decks: `cook_um7_n16.inp`, `cylthick_press_um7.inp`, `tensplast_um7.inp`, `bendpl_um7_n32x4.inp` |
+| `test/um4/run.py` | UM7 cases next to the UM6 ones |
+| `test/um4/README.md`, `UM4_CONVENTIONS.md` | UM7 section (13) |
+
+Deck usage:
+```
+*USER ELEMENT, TYPE=UM7, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20
+*DEPVAR
+7
+```
+
+## 4. Tests and acceptance criteria
+
+| test | target |
+|---|---|
+| 3D constant-strain patch, membrane patch, bending patch | exact |
+| element K vs FD of fint (curved, plastic) | rel err < 1e-4 (like tmain48: 4e-11) |
+| consistent tangent vs FD | 4 digits (like tmain49) |
+| zero-energy (hourglass) modes | none (full 2x2 in-plane integration) |
+| Cook N=16, UM7 tip uy | >= ~20 (UM6: 8.53, C3D8I: 22.44, MITC4+: 23.41) |
+| B2b elastic cylinder 32x8x4 | no longer ~5x stiff |
+| uniaxial bar eps=6% (flow theory closed form) | RFx = 1.4545 (same as UM6) |
+| B2b thick cylinder 64x16x8 plastic | within UM6 accuracy of S8 family (u_r ~ 6.35e-3) |
+| UM6 regression cases | unchanged (UM6 code untouched) |
+
+## 5. Risks and mitigations
+
+- **Hourglassing**: none expected with full 2x2x2 in-plane integration and
+  ANS evaluated at tying points (no reduced integration anywhere).
+- **Newton convergence at the plastic front**: ANS touches only kinematics;
+  verify iteration count on plastic B2b stays ~2-3 per increment (UM5
+  behavior); if it degrades, drop the shear ANS first (keep membrane ANS).
+- **Warped geometry**: local frame from averaged nodal directors (UM4
+  precedent); test on the shallow-arc / cylinder decks.
+- **Shear locking in bending**: ANS on transverse shear via MITC tying
+  (same as UM4 `um4_Bs_ANS`); through-thickness resolution still required.
+
+## 6. Milestones
+
+1. **M1** — Python prototype: extend `verify_um6_locking.py` with ANS
+   membrane B-matrix; Cook N=16 must reach >= ~20 before writing Fortran.
+2. **M2** — Fortran UM7 wired end-to-end (dispatch + driver + sub);
+   elastic Cook + B2b pass; patch tests + K-vs-FD unit tests.
+3. **M3** — Plastic suite (tensplast, cylthick, bendpl) + full
+   `test/um4/run.py` regression green.
+4. **M4** — Docs (README UM7 section, UM4_CONVENTIONS section 13), PR #4
+   updated, CI green.
