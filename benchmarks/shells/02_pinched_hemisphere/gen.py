@@ -33,18 +33,40 @@ def build(n, eltype, p):
         for j in range(np_):
             ph = 2 * math.pi * j / np_
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((cn(i, j),) + xyz(a, ph)))
-    for i in range(na):
-        for j in range(np_):
-            a = AMIN + (math.pi / 2 - AMIN) * (i + 0.5) / na
-            ph = 2 * math.pi * j / np_
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((ma(i, j),) + xyz(a, ph)))
+    hexmode = eltype in ("UM6", "UM7")
+    if not hexmode:  # nodi midside solo per shell S8/S8R
+        for i in range(na):
+            for j in range(np_):
+                a = AMIN + (math.pi / 2 - AMIN) * (i + 0.5) / na
+                ph = 2 * math.pi * j / np_
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((ma(i, j),) + xyz(a, ph)))
 
-    for i in range(na + 1):
-        a = AMIN + (math.pi / 2 - AMIN) * i / na
-        for j in range(np_):
-            ph = 2 * math.pi * (j + 0.5) / np_
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((mp(i, j),) + xyz(a, ph)))
-    if eltype in ("S8", "S8R"):
+        for i in range(na + 1):
+            a = AMIN + (math.pi / 2 - AMIN) * i / na
+            for j in range(np_):
+                ph = 2 * math.pi * (j + 0.5) / np_
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((mp(i, j),) + xyz(a, ph)))
+    else:  # strato superiore a R+t/2 per elementi continuum-shell UM6/UM7
+        ncor = (na + 1) * np_
+        for i in range(na + 1):
+            a = AMIN + (math.pi / 2 - AMIN) * i / na
+            for j in range(np_):
+                ph = 2 * math.pi * j / np_
+                r = R + T / 2.0
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (
+                    ncor + cn(i, j), r * math.sin(a) * math.cos(ph), r * math.sin(a) * math.sin(ph), r * math.cos(a)))
+    if hexmode:
+        ncor = (na + 1) * np_
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
+        eid = 0
+        for i in range(na):
+            for j in range(np_):
+                eid += 1
+                j2 = (j + 1) % np_
+                lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i, j2), cn(i + 1, j2), cn(i + 1, j),
+                    ncor + cn(i, j), ncor + cn(i, j2), ncor + cn(i + 1, j2), ncor + cn(i + 1, j)))
+    elif eltype in ("S8", "S8R"):
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(na):
@@ -79,22 +101,28 @@ def build(n, eltype, p):
     # le reazioni sono nulle e non si irrigidisce la struttura:
     # uy=0 sui piani di simmetria phi=0,180; ux=0 su phi=90,270;
     # uz=0 sui piani di antisimmetria phi=45,135
-    nset("NPH0", [cn(i, 0) for i in range(na + 1)] + [cn(i, np_ // 2) for i in range(na + 1)])
-    nset("NPH90", [cn(i, np_ // 4) for i in range(na + 1)] + [cn(i, 3 * np_ // 4) for i in range(na + 1)])
-    nset("NPH45", [cn(i, np_ // 8) for i in range(na + 1)] + [cn(i, 5 * np_ // 8) for i in range(na + 1)])
-    lines += ["*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
-              "*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T,
-              "*BOUNDARY",
+    base = (na + 1) * np_ if hexmode else 0
+    def both(nid):
+        return [nid, base + nid] if hexmode else [nid]
+    nset("NPH0", [n for i in range(na + 1) for n in both(cn(i, 0)) + both(cn(i, np_ // 2))])
+    nset("NPH90", [n for i in range(na + 1) for n in both(cn(i, np_ // 4)) + both(cn(i, 3 * np_ // 4))])
+    nset("NPH45", [n for i in range(na + 1) for n in both(cn(i, np_ // 8)) + both(cn(i, 5 * np_ // 8))])
+    lines += ["*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
+    if hexmode:
+        lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
+                  "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
+    else:
+        lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
+    lines += ["*BOUNDARY",
               "NPH0, 2, 2",
               "NPH90, 1, 1",
               "NPH45, 3, 3",
               "*STEP, NLGEOM", "*STATIC", "0.05, 1.0, 1.0E-6, 1.0",
-              "*CLOAD",
-              "%8d, 1, %14.8E" % (nA, -p),
-              "%8d, 2, %14.8E" % (nB, p),
-              "%8d, 1, %14.8E" % (nC, p),
-              "%8d, 2, %14.8E" % (nD, -p),
-              "*NODE PRINT, NSET=NOUT", "U",
+              "*CLOAD"]
+    for nid, dof, val in ((nA, 1, -p), (nB, 2, p), (nC, 1, p), (nD, 2, -p)):
+        for n in both(nid):
+            lines.append("%8d, %d, %14.8E" % (n, dof, val / (2.0 if hexmode else 1.0)))
+    lines += ["*NODE PRINT, NSET=NOUT", "U",
               "*NODE FILE", "U", "*END STEP"]
     return "\n".join(lines) + "\n", nA, nB
 
@@ -102,7 +130,7 @@ def build(n, eltype, p):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "UM6", "UM7"])
     ap.add_argument("--p", type=float, required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

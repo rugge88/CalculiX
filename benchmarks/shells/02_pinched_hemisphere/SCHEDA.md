@@ -32,6 +32,9 @@ Artifacts: `data/curves.csv`, `img/curve.png`, `out/*.vtk`, `out/*/…inp/.dat/.
 - Ai livelli NAFEMS profondi (P=40…100, spostamenti ~0.5·R) il load control di ccx con S8R converge a valori inferiori al riferimento Abaqus (−1.65 vs −5.90 a P=100): il percorso nonlinear a grandi deformazioni non è riprodotto senza arc-length; il metric standard P=2 resta pero' centrato.
 - **Causa radice storica della "softness"** (run precedenti su quarto di modello): (1) righe `*BOUNDARY` malformate con più coppie nodo-dof sulla stessa riga — in ccx il quarto campo è il valore dello spostamento, non un altro nodo, quindi venivano prescritti spostamenti enormi; (2) quarto di modello con BC di simmetria solo traslazionali: su shell ccx i gradi rotazionali (drilling) restano liberi → softness. Il modello intero con vincoli di simmetria consistenti elimina entrambi i problemi.
 
+## Nota UM6/UM7 (branch `vibe/um7-eas-4e9ef1` @4392c70, NLGEOM attivo)
+- UM7/UM6 **supportano NLGEOM** (tangente su configurazione corrente, `e_c3d_um7.f`), ma su questo modello intero a mesh esaedrica la matrice è **singolare** (SPOOLES) già in lineare, a n=8 e n=16, anche con nodo fully fixed: modo a energia zero dell'elemento su geometria doppiamente curva a faccette — non è un problema di NLGEOM. Non utilizzabili su 02.
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py
