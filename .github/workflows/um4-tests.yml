@@ -57,7 +57,7 @@ jobs:
                    cyl_clamped_um4_n16_t001 cyl_clamped_um4_n32_t001 \
                    strip_plast_um4_n32x4 arc_elpl_um4_n32x4 \
                    bendpl_um4_n32x4; do
-            "$GITHUB_WORKSPACE/build/CalculiX" $d > /dev/null 2>&1
+            "$GITHUB_WORKSPACE/build/CalculiX" $d > /dev/null 2>&1 || { echo "RUN FAIL: $d"; exit 1; }
             for ext in frd dat; do
               if [ -f $d.$ext.ref ]; then
                 grep -v "UTIME\|UCOMPILETIME\|UDATE" $d.$ext > /tmp/a
