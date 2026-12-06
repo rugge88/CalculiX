@@ -14,6 +14,8 @@
 | S8R | −0.4241 | −0.4193 | −0.4148 | −0.4123 | — |
 | S8  | −0.4176 | −0.4162 | −0.4134 | −0.4119 | — |
 | S3  | −0.0428 | −0.0757 | −0.1526 | −0.2693 | −0.3851 |
+| US45 (user shell, master) | −0.3914 | −0.4072 | −0.4106 | −0.4117 | — |
+| C3D8R (solid-shell, 1 strato) | −0.0265 | −0.0583 | −0.1620 | −0.7681 | — |
 
 Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + campo DISP in formato VTK, leggibile da qualsiasi postprocessore).
 
@@ -21,7 +23,8 @@ Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + ca
 - **S8R/S8 non convergono al riferimento**: plateau ≈ −0.41 (36% di scostamento) con deriva lenta al rifinimento. Firma coerente con la nota pubblica su questo benchmark (hao94588/scordelis-lo): il grado di libertà di drilling (rotazione attorno alla normale) a rigidezza nulla cola in flessione sui gusci curvi e rende il tetto sistematicamente troppo morbido, senza convergenza al rifinimento. ccx non espone un irrigidimento drilling tipo DRCPSID di LS-DYNA.
 - **S3** converge lentamente e in modo non monotono verso valori più alti del riferimento (−0.385 a n=192); resta lo scostamento maggiore a mesh fini.
 - Verifica di consistenza fatta: carico totale = q·A, modello semi-intero senza simmetria in x dà −0.4019 (coerente col quarto); modo rigido in z eliminato con uy=uz=0 ai diaframmi.
-- Conclusione: con gli elementi shell standard di ccx **non si raggiunge −0.3024**; la causa è il drilling DOF su geometria curva, non la mesh né i carichi.
+- Variante **US45** (user shell corotazionale, ora in master) e **C3D8R** (solid-shell, 1 elemento nello spessore): US45 resta sullo stesso plateau (−0.41, 36% soft); C3D8R lock-a e non converge. Neppure questi raggiungono −0.3024.
+- Conclusione: con gli elementi shell/solid-shell di ccx **non si raggiunge −0.3024**; la causa è il drilling DOF su geometria curva, non la mesh né i carichi. Nota: in ccx S4/S8/S8R sono espansi in solidi (C3D8I/C3D8R) con rotazioni via knots/MPC (voir doc/NOTES-US45-COROTATIONAL.md), da cui la rigidezza di drilling debole.
 
 ## Riproduzione
 ```sh

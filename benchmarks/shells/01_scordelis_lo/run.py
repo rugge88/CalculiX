@@ -24,7 +24,7 @@ IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 W_REF = -0.3024
 MESHES = (8, 16, 32, 64)
-ELTYPES = ("S8R", "S8", "S3")
+ELTYPES = ("S8R", "S8", "S3", "US45", "C3D8R")
 
 
 def gen_decks():
@@ -42,12 +42,17 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(DATA, exist_ok=True)
     os.makedirs(IMG, exist_ok=True)
-    gen_decks()
+    outnodes = {}
+    for el in ELTYPES:
+        for n in MESHES:
+            txt, outnodes[(el, n)] = gen.build(n, el)
+            with open(os.path.join(DECKS, "scordelis_%s_n%d.inp" % (el, n)), "w") as f:
+                f.write(txt)
     rows = []
     for el in ELTYPES:
         for n in MESHES:
             name = "scordelis_%s_n%d" % (el, n)
-            outnode = gen.corner_node(n, n, n)
+            outnode = outnodes[(el, n)]
             src = os.path.join(DECKS, name + ".inp")
             wd = os.path.join(OUT, name)
             os.makedirs(wd, exist_ok=True)

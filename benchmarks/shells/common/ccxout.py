@@ -95,9 +95,10 @@ def dat_disp_last(dat_path):
     with open(dat_path) as f:
         txt = f.read()
     out = {}
-    for line in re.split(r"displacements \(vx,vy,vz\)", txt)[-1].splitlines():
+    blocks = re.split(r"displacements \((?:vx,vy,vz|v\(i\),i=1\.\.ndof)\)", txt)
+    for line in blocks[-1].splitlines():
         p = line.split()
-        if len(p) == 4:
+        if len(p) >= 4:
             try:
                 out[int(p[0])] = (float(p[1]), float(p[2]), float(p[3]))
             except ValueError:
