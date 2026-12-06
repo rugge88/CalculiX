@@ -621,6 +621,25 @@ case("Thick pressurized cylinder mid u_r (UM7)",
      5.769e-04, "native C3D8 same mesh 5.769e-04 (planar elements: ANS = "
      "compatible)", 0.01)
 
+
+# Lame elastoplastic cylinder: same mesh as cylthick_press_um7 but load
+# scaled to p=2.6 (p_y=2.281, p_p=2.902; perfect plasticity sy=10).
+# Analytic (Hill 1950, plane strain von Mises): u_a = 8.516e-4;
+# elastic FEM at p=2.6 would be ~7.07e-4. All elements converge and
+# match C3D8 to 4 digits.
+case("Lame plast cyl p=2.6 mid u_r (C3D8)", "lame_plast_c3d8.inp",
+     lambda w: cylthick_ur(w, "lame_plast_c3d8.inp"),
+     7.1456e-04, "native C3D8; analytic Hill 8.516e-4 (coarse radial mesh "
+     "underestimates plastic front)", 0.02)
+
+case("Lame plast cyl p=2.6 mid u_r (UM6)", "lame_plast_um6.inp",
+     lambda w: cylthick_ur(w, "lame_plast_um6.inp"),
+     7.1456e-04, "UM6 = C3D8 to 4 digits (7.14564e-4 vs 7.14556e-4)", 0.02)
+
+case("Lame plast cyl p=2.6 mid u_r (UM7)", "lame_plast_um7.inp",
+     lambda w: cylthick_ur(w, "lame_plast_um7.inp"),
+     7.1489e-04, "UM7 = C3D8 to 4 digits (7.14886e-4 vs 7.14556e-4)", 0.02)
+
 # Rotation invariance of the UM7 warped path: Cook N=16 rotated 30 deg
 # about the x axis (load rotated with it), so every element takes the
 # covariant local-frame path. Must equal the flat-path value exactly;

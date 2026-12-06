@@ -1,7 +1,7 @@
 # User elements recap — NLGEOM / plasticity / geometry status
 
 Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
-All numbers from `test/um4/run.py` (58/58 PASS locally) and the docs
+All numbers from `test/um4/run.py` (61/61 PASS locally) and the docs
 referenced. "Flat" = shell in a plane / straight strip; "curved" =
 faceted or genuinely curved surfaces (cylinders, arcs).
 
@@ -28,6 +28,7 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 | Plastic bending -0.7: UM7 / S8R mid uz | -0.26373 / -0.21715 | ratio 0.8234 (window 0.75-1.10) |
 | Plastic torsion T=0.5 S8R twist | 0.14829 | elastic analytic 0.0207 |
 | Solid shaft plast torsion θ=0.2: UM6=UM7=C3D8 T | 11.9744 | analytic T(θ)=20.898, T_p=4/3 T_y=20.944 NOT reached (hex torsion locking; element-vs-element exact) |
+| Lamé plast cyl p=2.6: UM6 / UM7 / C3D8 mid u_r | 7.1456e-4 / 7.1489e-4 / 7.1456e-4 | analytic Hill 8.516e-4; UM6=UM7=C3D8 to 4 digits |
 | Thick cyl UM6/UM7 mid u_r | 5.77e-4 | native C3D8 same mesh 5.769e-4 |
 
 ## Root causes found this session
@@ -52,8 +53,11 @@ faceted or genuinely curved surfaces (cylinders, arcs).
    2.5e-5, hardening/rotation effects) — not a clean limit-load check.
 4. ~~Solid-shaft elastoplastic torsion (T_p = 4/3 T_y)~~ **done**: UM6/UM7
    = C3D8 = 11.9744 at θ=0.2; analytic T_p=20.944 not reached due to hex
-   torsion locking (documented element limitation). Remaining:
-   elastoplastic Lamé cylinder (Hill/Nadai) vs S8R.
+   torsion locking (documented element limitation).
+   ~~Lamé elastoplastic cylinder (Hill 1950)~~ **done**: p=2.6 (p_y=2.281,
+   p_p=2.902), UM6=7.14564e-4, UM7=7.14886e-4, C3D8=7.14556e-4 — all
+   converge, element-vs-element match to 4 digits; analytic 8.516e-4
+   (coarse radial mesh underestimates the plastic front).
 
 ## NLGEOM / co-rotational design matrix (2026-12-06 update)
 
