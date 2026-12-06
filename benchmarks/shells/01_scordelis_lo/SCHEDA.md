@@ -23,8 +23,10 @@ Nota su UM7 (8-node continuum-shell, branch um7 @4392c70, 2026-12-06 19:34): il 
 
 Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + campo DISP in formato VTK, leggibile da qualsiasi postprocessore).
 
-## Analisi
-- **S8R/S8 non convergono al riferimento**: plateau ≈ −0.41 (36% di scostamento) con deriva lenta al rifinimento. Firma coerente con la nota pubblica su questo benchmark (hao94588/scordelis-lo): il grado di libertà di drilling (rotazione attorno alla normale) a rigidezza nulla cola in flessione sui gusci curvi e rende il tetto sistematicamente troppo morbido, senza convergenza al rifinimento. ccx non espone un irrigidimento drilling tipo DRCPSID di LS-DYNA.
+## Analisi — CAUSA RADICE (verificata sperimentalmente)
+- Modello a **quarto con piani di simmetria**: plateau −0.41. Modello **intero senza simmetrie** (24×24 S8R): **−0.3018 vs −0.3024 (0.2%)** ✅. Stesso risultato con carico `*DLOAD GRAV` (−0.4193 sul quarto = −0.4193 con CLOAD): non è il carico.
+- Causa: in ccx gli shell S4/S8/S8R sono espansi in solidi (C3D8I/C3D8R) con rotazioni realizzate via knots/MPC; `*BOUNDARY` sui nodi shell fija solo le traslazioni, le rotazioni dei knots sui piani di simmetria restano libere → modi spurî soft. Aggiungere vincoli rotazionali (dof 4/5) sui piani di simmetria peggiora (−0.054, over-constraint dei knots). **Regola pratica: su shell ccx modellare a geometria intera, senza piani di simmetria.**
+- Conseguenza: il "drilling soft" attribuito agli elementi era in realtà artefatto delle BC di simmetria. Stesso fenomeno sul caso 04 (cilindro intero: −1.785e−5 vs rif −1.8248e−5, 2.2% ✅; ottavo con simmetrie: −5.8e−5).
 - **S3** converge lentamente e in modo non monotono verso valori più alti del riferimento (−0.385 a n=192); resta lo scostamento maggiore a mesh fini.
 - Verifica di consistenza fatta: carico totale = q·A, modello semi-intero senza simmetria in x dà −0.4019 (coerente col quarto); modo rigido in z eliminato con uy=uz=0 ai diaframmi.
 - Variante **US45** (user shell corotazionale, ora in master) e **C3D8R** (solid-shell, 1 elemento nello spessore): US45 resta sullo stesso plateau (−0.41, 36% soft); C3D8R lock-a e non converge. Neppure questi raggiungono −0.3024.
