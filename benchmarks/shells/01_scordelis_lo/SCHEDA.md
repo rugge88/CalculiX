@@ -19,7 +19,7 @@
 | S4R | −0.0220 | −0.0417 | −0.1595 | −0.4542 | — |
 | UM4 = MITC4+ (branch vibe/um7-eas-4e9ef1) | −0.3895 | −0.4026 | −0.4070 | −0.4088 | — |
 
-Nota su UM7 (8-node continuum-shell, branch um7): la sua suite propria (`test/um4/run.py`) passa tutti i casi (Cook, cilindri, plasticità), ma sul nostro modello a quarto di Scordelis-Lo va in segfault (rc=-11) con il nostro setup; resta documentato ma escluso da run.py.
+Nota su UM7 (8-node continuum-shell, branch um7 @4392c70, 2026-12-06 19:34): il commit `0de07fd` fixa il segfault senza *PLASTIC — ora UM7 gira ma su questo modello a quarto diverge con la mesh (−0.076/−0.177/−0.493/−1.183 a n=8/16/32/64; 1 elemento nello spessore non basta su guscio sottile curvo). La suite propria del branch (`test/um4/run.py`) passa tutti i casi anche su 4392c70. UM7 resta documentato ma escluso da run.py.
 
 Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + campo DISP in formato VTK, leggibile da qualsiasi postprocessore).
 
