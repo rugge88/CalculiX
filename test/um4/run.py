@@ -725,6 +725,22 @@ case("Plastic bending thin: S8R mid-span uz",
      lambda w: mid_uz_at(w, "bendpl_s8r_n32x4.inp", 0.5, True),
      -0.21715, "native S8R elastoplastic (same deck as bendpl_s8)", 0.02)
 
+# UM7 solid on the same plastic bending deck (the earlier "stall" was a
+# deck bug: *STATIC min increment 0.1 >= initial 0.05 forbade cutback;
+# with 0.1,1.0,1e-05,0.2 it converges). S8R/UM7 ratio ~0.82: solid hex
+# is somewhat softer than S8R at L/t=100.
+case("Plastic bending thin: S8R/UM7 mid-span uz ratio",
+     "bendpl_um7_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_s8r_n32x4.inp", 0.5, True)
+     / mid_uz_at(w, "bendpl_um7_n32x4.inp", 0.5, False),
+     0.8234, "native S8R -0.21715; UM7 -0.26373", 0.0,
+     lo=0.75, hi=1.10)
+
+case("Plastic bending thin: UM7 mid-span uz",
+     "bendpl_um7_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_um7_n32x4.inp", 0.5, False),
+     -0.26373, "UM7 solid, converged (deck *STATIC fixed)", 0.02)
+
 # Plastic torsion of a thin tube (R=1, t=0.01, T=0.5 > T_y=0.363):
 # S8R reference twist; elastic analytic TL/(GJ) = 0.0207 shows the
 # plastic softening. UM7 solid stalls at the yield front (documented).

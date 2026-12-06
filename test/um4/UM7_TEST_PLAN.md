@@ -126,3 +126,20 @@ UM7 vs S8R in the elastic regime: torsion T=0.5 gives twist 0.04357 (UM7
 solid 16x32x1) vs 0.02604 (S8R) vs 0.02069 analytic — same order, solid
 mesh is coarser through-thickness. UM7 plastic torsion/bending converge
 up to the yield front then stall — same documented v1 limitation as C2.
+
+## M5 update (2026-12-06): root cause of the UM6/UM7 plastic "stall" in bending
+
+The bending-strip stall was a DECK bug, not an element bug: the deck's
+`*STATIC 0.05,1.5,0.1,0.1` had min increment (0.1) >= initial (0.05),
+forbidding cutback; the first plastic increment needs one retry.
+With `*STATIC 0.1,1.0,1e-05,0.2` UM7 converges fully at tip -0.7:
+mid uz = **-0.26373** vs native S8R **-0.21715** (ratio 0.8234, locked
+in run.py, window 0.75-1.10; solid hex slightly softer than S8R at
+L/t=100). Hardening slope and load sign are irrelevant (tested).
+
+Still open: UM7 plastic TORSION of the curved tube stalls at the
+elastic-plastic front (T ~ 0.35 ~ T_y = 0.363) even with fine
+increments (0.01,1.0,1e-06,0.05) — genuine v1 limitation of the ANS
+membrane + layered flow update on curved geometry (same family as the
+documented B2b stall, UM4_CONVENTIONS.md section 12). S8R reference:
+twist 0.14829 at T=0.5.
