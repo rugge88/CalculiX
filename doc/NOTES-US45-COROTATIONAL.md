@@ -360,7 +360,7 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3162 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
 | `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.514 P_cr, softening branch | S8R within 0.3% along the whole path |
 | `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-9.9948,-6.3695), ry_tip = pi | analytic (-10,-6.3662): ux -0.05%, uz +0.05% at 40x1 (see the mesh study below) |
-| `us45nlringclose2pi` | the same strip closed into a **full ring**, kappa*L = 2*pi (Euler elastica; rotation-controlled: `*BOUNDARY` on the tip drilling dof, automatic increments; do NOT enable the UL mode (2nd section constant) - it stalls at ~4.6 rad, see pitfall 18 / section 6) | tip (ux,uz)=(-10.000001,-1e-5), ry_tip = 2*pi; mid-span (ux,uz)=(-5.000,-3.1863), ry = pi/2 | exact ring (R = L/2pi = 3.1831): ux/ry exact to 6-7 digits, uz within 0.1% of -R; 22 increments, ~4 iterations each |
+| `us45nlringclose2pi` | the same strip closed into a **full ring**, kappa*L = 2*pi (Euler elastica; rotation-controlled: `*BOUNDARY` on the tip drilling dof, automatic increments; UL dual-mode deck committed as `us45nlringclose2pi_ul`; with the analytic tangent the UL mode closes the ring identically, see section 6) | tip (ux,uz)=(-10.000001,-1e-5), ry_tip = 2*pi; mid-span (ux,uz)=(-5.000,-3.1863), ry = pi/2 | exact ring (R = L/2pi = 3.1831): ux/ry exact to 6-7 digits, uz within 0.1% of -R; 22 increments, ~4 iterations each |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -655,14 +655,11 @@ full 2*pi ring (kappa*L = 2*pi, `us45nlringclose2pi`) with a
 rotation-controlled deck and automatic increments: tip
 (ux,uz)=(-10.000001,-1e-5), ry = 2*pi to 7 digits, mid-span at
 (-5.000, -3.1863) = (-L/2, -R) with ry = pi/2 - 22 increments,
-~4 iterations each. The only remaining open item is the
-updated-Lagrangian mode (explicit opt-in, see section 6),
-which under
-rotation control still stalls at a tip rotation of ~4.6 rad
-(explosive residuals, 1e3-sized rotation corrections) - a
-parametrization/branch issue of the UL update at large relative
-rotations, documented in section 6 and no longer needed by any
-committed benchmark.
+~4 iterations each. The former UL stall of this deck is
+RESOLVED by the analytic tangent: the dual-mode UL deck
+(`us45nlringclose2pi_ul`) closes the ring identically
+(ux = -10.0000, ry = 2*pi, same 22 increments / 84
+iterations) - see the dual-mode validation in section 6.
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -884,7 +881,7 @@ element independent.
 | mode | when it is active | reference geometry | nodal rotation state | status |
 |---|---|---|---|---|
 | TOTAL (default) | always, unless the UL gate fires | undeformed `xg0` per increment | accumulated rotation vector in the dof itself (core adds increments) | used by ALL committed decks; closes even the rotation-controlled 2*pi ring after the conservative-residual fix |
-| UL (opt-in) | explicit: 2nd `*USER SECTION` constant >= 0.5 (encoded by `usersections.f` as `lakon(k)(5:5)='U'`) AND `*DEPVAR >= 4` (storage) AND `iperturb(2)=1` (NLGEOM) AND `iperturb(1)>=2` AND not the buckling pass (`e_c3d_us45.f`, `resultsmech_us45.f`) | refreshed each increment | unit quaternion in `xstate(1:4,node,elem)`, composed with the per-iteration increment | reproduces the total-formulation roll-up to all printed digits; stalls at ~4.6 rad RELATIVE rotation per increment (open item) |
+| UL (opt-in) | explicit: 2nd `*USER SECTION` constant >= 0.5 (encoded by `usersections.f` as `lakon(k)(5:5)='U'`) AND `*DEPVAR >= 4` (storage) AND `iperturb(2)=1` (NLGEOM) AND `iperturb(1)>=2` AND not the buckling pass (`e_c3d_us45.f`, `resultsmech_us45.f`) | refreshed each increment | unit quaternion in `xstate(1:4,node,elem)`, composed with the per-iteration increment | reproduces the total-formulation results on ALL committed decks (dual-mode decks `*_ul.inp`); the former ~4.6 rad stall is resolved by the analytic tangent |
 | buckling | eigenvalue pass (`*BUCKLE`) | undeformed | rotations irrelevant (linear perturbation) | always runs in total mode (`buckling.ne.1` is part of the UL gate) |
 
 Defaults and gotchas:
@@ -923,12 +920,13 @@ isolation (the roll-up in UL mode reproduces the total-
 formulation reference to 7 digits). The former ~1/2-consistent
 Newton rate of the total formulation is now FIXED (see the
 conservative-residual fix in section 3 and the resolved
-diagnosis below); the remaining open item of this section is
-the UL mode at large RELATIVE rotations: the rotation-
-controlled full-ring deck (kappa*L = 2*pi) stalls at a tip
-rotation of ~4.6 rad. Since the conservative-residual fix the
-TOTAL formulation itself closes the full ring (section 3), so
-UL is no longer required by any committed benchmark.**
+diagnosis below). The former UL stall at ~4.6 rad on the
+rotation-controlled full-ring deck is RESOLVED by the analytic
+tangent `cora_tangenta` (which handles the UL parametrization
+with r0 in SO(3)): the UL dual-mode deck closes the 2*pi ring
+identically to the total formulation. No open item remains in
+this section except the xstate slot layout for future material
+nonlinearity (see below).**
 
 Opt-in through the deck: the second `*USER SECTION` constant
 (>= 0.5; `*USER SECTION,...,CONSTANTS=2` with constants
@@ -975,10 +973,11 @@ drilling dof, automatic increments, qau norm fix) is committed
   WITH its reference result: after the conservative-residual
   fix the TOTAL formulation closes the ring exactly (tip
   (-10.000001,-1e-5), ry = 2*pi, 22 increments / ~4 iterations).
-  It no longer uses `*DEPVAR` (UL mode): under rotation control
-  the UL update stalls at a tip rotation of ~4.6 rad with
-  explosive residuals - the remaining open item of this section.
   `us45nlringclose2pi.dat.ref` is the committed reference.
+  With the analytic tangent the UL mode no longer stalls: the
+  dual-mode deck `us45nlringclose2pi_ul.inp` (+ `.dat.ref`)
+  closes the ring identically (ux = -10.0000, ry = 2*pi,
+  same 22 increments / 84 iterations).
 
 **Why TOTAL is the default, and when UL should be promoted.**
 
@@ -995,15 +994,14 @@ the ONLY difference is how the nodal rotation state is carried:
   (the assembled tangent is regular everywhere).
 
 TOTAL is the default for three measured reasons:
-1. Robustness: UL has the only open bug of this work (the
-   ~4.6 rad relative-rotation stall under rotation control,
-   above), while TOTAL closes every committed benchmark
-   INCLUDING the rotation-controlled 2*pi ring. UL is
-   validated on one deck (roll-up), where it reproduces the
-   TOTAL reference - i.e. where it works, it adds nothing.
-   UL's only theoretical advantage is a load-controlled path
-   whose nodal rotation passes through 2*pi, a case UL cannot
-   even reach today because of the stall.
+1. Robustness parity at higher complexity: with the analytic
+   tangent BOTH modes now close every committed benchmark,
+   including the rotation-controlled 2*pi ring, with the same
+   increment/iteration counts (see the dual-mode table below).
+   UL adds accuracy only on load-controlled paths whose
+   nodal rotation passes through 2*pi (regular tangent
+   everywhere); TOTAL covers everything else at slightly
+   lower cost and with no persistent state.
 2. Cost and moving parts: UL pays a quaternion composition
    per node per residual evaluation and depends on the xstate
    lifecycle (iterations, cutbacks, restart, threading);
@@ -1025,15 +1023,51 @@ combining the two:
 - move the quaternions to a dedicated slot range at the END of
   the per-element storage (offset = material slots, documented
   and validated at run time);
-- fix the ~4.6 rad stall;
-- re-validate all benchmarks in UL and regenerate the
-  references if UL is then promoted to default.
+- re-validate all benchmarks in UL (done: the dual-mode
+  `*_ul` decks) and regenerate the references if UL is then
+  promoted to default.
 Until then: TOTAL + material nonlinearity is the supported
 combination; the corotational wrapper is already consistent
 with any state-dependent `kloc`/`fint` (the element only has
 to supply internal forces and the local tangent coherent with
 the CURRENT state - the geometric part is unchanged, which was
 the original design requirement).
+
+**Dual-mode validation (all NLGEOM decks in both modes).**
+Every NLGEOM benchmark now has a UL twin committed as
+`test/us45nl*_ul.inp` (+ `.dat.ref`), differing from the base
+deck only in `CONSTANTS=2` (`h, 1.0`), `*DEPVAR, 4` and the
+resulting mode flag. The buckling decks have no twin: the UL
+gate excludes the eigenvalue pass by construction.
+
+| deck | incr T / UL | iterations T / UL | max it/incr T / UL |
+|---|---|---|---|
+| annulus | 13 / 13 | 127 / 138 | 31 / 31 |
+| lshape | 12 / 12 | 48 / 48 | 5 / 5 |
+| postbuck | 22 / 22 | 44 / 44 | 2 / 2 |
+| rightangle | 12 / 12 | 63 / 63 | 6 / 6 |
+| ringclose | 22 / 22 | 59 / 59 | 3 / 3 |
+| ringclose2pi | 22 / 22 | 84 / 84 | 4 / 4 |
+| rollup | 22 / 22 | 87 / 87 | 4 / 4 |
+| twist | 12 / 12 | 24 / 24 | 2 / 2 |
+| twist1inc | 1 / 1 | 3 / 4 | 3 / 4 |
+| vlasov | 8 / 8 | 29 / 30 | 5 / 5 |
+
+Convergence speed is therefore THE SAME in both modes (same
+automatic incrementation; iteration counts within 0-11 total,
+driven by the same Newton behavior). Reading the results:
+- displacements (ux,uy,uz) agree between the modes to <=1e-6
+  relative on every deck;
+- the ROTATIONAL dof values in `.dat` may differ at large
+  per-increment rotations: in TOTAL the dof is the rotation
+  vector of the total rotation; in UL it is only the running
+  SUM OF INCREMENTS (the total rotation lives in the
+  quaternion, not printed). The difference is the O(dt^2)
+  path dependence of vector addition and is EXPECTED - do not
+  diff rotational columns across modes. On the annulus (the
+  largest relative rotations) the rotational dofs differ by
+  up to ~40% while the physical rotations (from the
+  quaternions) coincide with the reference.
 
 **Resolved diagnosis (FIXED): the 1/2-rate was an inconsistent
 tangent caused by the non-conservative residual at finite
@@ -1100,16 +1134,13 @@ of the element energy (validated: symmetric FD Jacobian to
 4 per increment, semi-ring 779 -> 59 at 2-3 per increment,
 annulus 149 -> 127; small-rotation decks unchanged).
 
-Remaining limitation (NOT the conservative formulation): the
-UL MODE of the full-ring deck (kappa*L = 2*pi, opt-in through
-`*DEPVAR`) does not reach t = 1: under rotation control it
-advances to a tip rotation of ~4.6 rad and then stalls with
-explosive residuals (1e9-1e12) and 1e3-sized rotation
-corrections - a parametrization/branch issue of the quaternion
-update at large relative rotations, left as the open work item
-of this section (lower priority: the total formulation now
-closes 2*pi with the conservative residual, so no committed
-benchmark needs UL).
+Former limitation, RESOLVED: the UL mode of the full-ring deck
+(kappa*L = 2*pi), which with the FD tangent stalled at a tip
+rotation of ~4.6 rad (explosive residuals, 1e3-sized rotation
+corrections), closes t = 1 with the analytic tangent
+`cora_tangenta`: tip (ux,uz)=(-10.0000,-1e-4), ry = 2*pi,
+same 22 increments / 84 iterations as the total formulation
+(dual-mode deck `us45nlringclose2pi_ul`).
 
 Earlier exclusions remain valid: line search (never active),
 stiffness reuse (ccx reassembles each iteration), drilling
