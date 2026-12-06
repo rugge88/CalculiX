@@ -1,0 +1,37 @@
+name: us45nl dual-mode tests
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  us45nl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gfortran cmake make wget libarpack2-dev
+
+      - name: build SPOOLES
+        run: |
+          wget -q https://www.netlib.org/linalg/spooles/spooles.2.2.tgz
+          tar xzf spooles.2.2.tgz
+          make -C spooles.2.2 -j"$(nproc)" lib
+
+      - name: build CalculiX
+        run: |
+          cmake -B build \
+            -DSPOOLES_LIBRARY_DIR="$PWD/spooles.2.2/spooles.a" \
+            -DSPOOLES_INCLUDE_DIR="$PWD/spooles.2.2" \
+            -DARPACK_LIBRARY_DIR="$(dpkg -L libarpack2-dev | grep -m1 'libarpack\.so$')"
+          cmake --build build -j"$(nproc)"
+
+      - name: run the dual-mode suite
+        run: test/run_us45nl_tests.sh build/CalculiX
