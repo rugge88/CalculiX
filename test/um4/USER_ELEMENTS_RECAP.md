@@ -1,0 +1,52 @@
+# User elements recap — NLGEOM / plasticity / geometry status
+
+Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
+All numbers from `test/um4/run.py` (49/49 PASS locally) and the docs
+referenced. "Flat" = shell in a plane / straight strip; "curved" =
+faceted or genuinely curved surfaces (cylinders, arcs).
+
+## Main table
+
+| element | type | NLGEOM | plasticity | flat geometry | curved geometry | known malfunctions / missing benchmarks |
+|---|---|---|---|---|---|---|
+| **UM4** (UM4C control) | 4-node shell, MITC4+ membrane, 6 dof | **no-op** (reference coords only) | total-strain J2, layered (route A) | ✅ exact vs Ko/Lee/Bathe 2016, beam/Kirchhoff, membrane analytic | ✅ warped covariant path (Cook, cylinders, torsion) | NLGEOM missing; UM4C diverges on curved membrane-dominated cases (25 rad vs 0.32 Bredt) |
+| **UM5** | same shell as UM4, flow theory | **no-op** | incremental J2 flow theory, exact consistent tangent | ✅ (Cook 23.41, strip, plastic plateau) | ✅ | NLGEOM missing; solid-tip-BC plastic bending not in suite |
+| **UM6** | 8-node hex solid, trilinear, 3 dof | ✅ works (after iperturb guard fix) | layered 3D J2 flow theory | ✅ thick cylinder = C3D8 exact (5.769e-4), uniaxial exact | ⚠️ membrane-locks on faceted curved (Cook 8.53 vs 22.44; B2b ~5x stiff at 32x8x4, ok at 64x16x8) | shear-locks in bending; B-bar removed (plastic-front stall); stress output via extrapolate_um67; plastic on curved membrane stalls (B2b ~22% load) |
+| **UM7** | UM6 + MITC4+ ANS membrane | ✅ works (Xg = co+vold on current config; cantilever NLGEOM -2.2904 vs linear -2.3857, same trend as C3D8) | layered 3D J2 (same as UM6) | ✅ Cook 22.5174, rot30 rotation-invariant, plastic bending converges (mid uz -0.26373 vs S8R -0.21715, ratio 0.8234) | ⚠️ elastic OK on thick cylinder (=C3D8 5.77e-4); **plastic on curved geometry stalls at the yield front** (tube torsion T≈0.35≈T_y; B2b ~22%) | torsion plastic on curved tube missing (stalls); see M5 update in UM7_TEST_PLAN.md |
+| **US45** | flat shell 4-node 5-dof (+ artificial rotz) | n/a (flat only) | — | ✅ in cross-element windows | ❌ flat-projection locks on curved geometry (curved strip -0.63 vs -2.39) | curved geometry unsupported by design |
+| **US3** | shell 3-node | — | — | basic | — | minimal coverage |
+
+## Key verified numbers (locked in run.py)
+
+| case | value | reference |
+|---|---|---|
+| Cook N=16 UM7 tip uy | 22.5174 | C3D8I 22.44, MITC4+ 23.43 |
+| Cook N=16 UM6 (locks) | 22.49 = C3D8 | — |
+| Uniaxial J2 UM7 / S8R at eps=6% | 1.45455 / SXX 14.545 | closed form |
+| Cantilever NLGEOM UM7 / C3D8 | -2.2904 / -1.7125 | linear -2.3857 / -1.7950 |
+| Plastic bending -0.7: UM7 / S8R mid uz | -0.26373 / -0.21715 | ratio 0.8234 (window 0.75-1.10) |
+| Plastic torsion T=0.5 S8R twist | 0.14829 | elastic analytic 0.0207 |
+| Thick cyl UM6/UM7 mid u_r | 5.77e-4 | native C3D8 same mesh 5.769e-4 |
+
+## Root causes found this session
+
+- NLGEOM no-op in UM6/UM7 was an **inverted iperturb guard**
+  (`(ne.1).and.(ne.1)` → fixed to `(eq.1).or.(eq.1)`; NLGEOM sets
+  iperturb(2)=1 in steps.f). Fixed in `fab7963`.
+- Plastic bending "stall" of UM6/UM7 was a **deck bug**: `*STATIC` with
+  min increment >= initial forbids cutback. Fixed in `45aa01f`.
+- UM6/UM7 tangent already uses the current state: nonlingeo.c:2252
+  sets `vold = v` before tangent assembly (`4392c70`).
+
+## Open items / missing benchmarks
+
+1. UM7/UM6 **plastic on curved geometry** (tube torsion past yield,
+   B2b past ~22% load) — genuine v1 limitation (ANS membrane + layered
+   flow at the elastic-plastic front); S8R references locked instead.
+2. **NLGEOM for shell user elements UM4/UM5** — still no-op (user
+   elements receive reference coordinates on the shell path).
+3. UM7 solid vs S8R in deep plastic bending at large rotation
+   (disp -1.5: UM7 RF -6.5e-5 vs S8R -3.4e-5 vs perfect-plastic
+   2.5e-5, hardening/rotation effects) — not a clean limit-load check.
+4. Solid-shaft elastoplastic torsion (T_p = 4/3 T_y, Case/Chilver/Ross)
+   as an additional closed-form reference — not yet implemented.
