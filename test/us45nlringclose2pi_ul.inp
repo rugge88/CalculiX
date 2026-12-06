@@ -24,9 +24,11 @@
 **   section 3, bug fix 2) the total formulation converges
 **   quadratically through the whole closure: 22 increments,
 **   ~4 iterations each, tip ux = -10.000001 vs -10 exact.
-**   NOTE: do NOT add *DEPVAR here - the updated-Lagrangian
-**   mode stalls at a tip rotation of ~4.6 rad (open item,
-**   NOTES section 6).
+**   UL TWIN of us45nlringclose2pi.inp: identical deck with the
+**   explicit updated-Lagrangian opt-in (CONSTANTS=2 with mode
+**   1 and *DEPVAR,4). With the analytic tangent it closes the
+**   ring identically to the total formulation (the former
+**   ~4.6 rad stall is resolved - NOTES section 6).
 **
 **   The load contains no real forces, so the convergence norm
 **   needs the average force fixed to the moment scale via

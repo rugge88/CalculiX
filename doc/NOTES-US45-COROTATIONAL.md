@@ -874,7 +874,7 @@ element independent.
 4. The full benchmark set of section 3, comparing against S8R
    (or the literature value) before regenerating references.
 
-## 6. WIP: updated-Lagrangian rotation update via the element state
+## 6. Updated-Lagrangian rotation update via the element state
 
 **Recap: formulation modes and their defaults.**
 

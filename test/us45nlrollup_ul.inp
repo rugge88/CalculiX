@@ -1,3 +1,6 @@
+**   UL TWIN of us45nlrollu.inp: identical deck with the explicit
+**   updated-Lagrangian opt-in (CONSTANTS=2 with mode 1, *DEPVAR,4);
+**   see NOTES-US45-COROTATIONAL section 6 (dual-mode suite).
 **
 **   Structure: cantilever strip under end moment (roll-up).
 **   Test objective: US45 user shell element, geometrically

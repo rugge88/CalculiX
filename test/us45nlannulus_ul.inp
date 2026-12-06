@@ -1,3 +1,6 @@
+**   UL TWIN of us45nlannulu.inp: identical deck with the explicit
+**   updated-Lagrangian opt-in (CONSTANTS=2 with mode 1, *DEPVAR,4);
+**   see NOTES-US45-COROTATIONAL section 6 (dual-mode suite).
 **
 **   Structure: slit annular plate, opposing out-of-plane end
 **   forces, minimal supports to remove rigid body modes.
