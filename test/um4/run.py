@@ -528,9 +528,9 @@ case("Thick pressurized cylinder mid u_r (UM5)", "cylthick_press_um5.inp",
 # sigma = 14.5455 at eps = 0.06 with the 10 -> 20 @ 0.1 curve):
 # exact closed-form check of the 3D J2 flow-theory update at ccx
 # level (reaction = sigma * A = 14.5455 * 0.1).
-def tensplast_rfx(workdir):
-    run_deck_cached(workdir, "tensplast_um6.inp")
-    dat = os.path.join(workdir, "tensplast_um6.dat")
+def tensplast_rfx(workdir, deck="tensplast_um6.inp"):
+    run_deck_cached(workdir, deck)
+    dat = os.path.join(workdir, deck.replace(".inp", ".dat"))
     blocks = []
     cur = None
     for line in open(dat):
@@ -573,6 +573,20 @@ case("Cook N=16 tip uy (UM6, trilinear lock)",
                      cook_tip_node("cook_um6_n16.inp")),
      8.5327, "regression lock: standard trilinear "
      "(native C3D8 w/ incompatible modes: 22.44; MITC4+: 23.43)", 0.05)
+
+# UM7: same hex with MITC4+ assumed membrane (anti-locking).
+# Gate B1 of UM7_TEST_PLAN.md: tip uy >= 20 and within 15% of C3D8I.
+case("Cook N=16 tip uy (UM7, MITC4+ membrane)",
+     "cook_um7_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um7_n16.inp"),
+                     cook_tip_node("cook_um7_n16.inp")),
+     22.44, "native C3D8I (incompatible modes) 22.44; UM6 locks at 8.5327",
+     0.15)
+
+case("Uniaxial bar UM7: RFx at eps=6%",
+     "tensplast_um7.inp",
+     lambda w: tensplast_rfx(w, "tensplast_um7.inp"),
+     1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
 
 
 
