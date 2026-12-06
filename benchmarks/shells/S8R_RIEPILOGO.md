@@ -54,6 +54,24 @@ Build: preset `gnu-lp64`, gcc/gfortran 14 + OpenBLAS + ARPACK + SPOOLES 2.2
 - Plastico: S8R diverge oltre M≈2000–4000 (NLGEOM+plasticità); S3 plastifica (cerniera).
 - **Da rifare con C3D8R solida** (incastro completo) per separare effetto elemento vs effetto vincolo.
 
+## Altri elementi shell (stessi modelli interi, binario master)
+
+| Elemento | 01 (rif −0.3024) | 02 P=2 (rif 0.0924) | 04 (rif −1.8248e−5) | Note |
+|---|---|---|---|---|
+| S8R | 0.17–0.22% | 1.3–1.9% | 0.12% (24×48) | ✅ migliore dovunque |
+| S8 | 0.35% (n=32) | 14.4% (n=16, in conv.) | 21.6% (24×48, in conv.) | ok, più lento di S8R |
+| S4R | 77–96% (lock) | ~100% (lock) | 95–99% (lock) | ❌ lock su guscio curvo |
+| S4 | — | 24% (n=16) | — | ❌ lock (full integration) |
+| S3 | lock/lento | ~99% (lock) | lock | ❌ |
+| US45 | 0.40% (n=32) | — | 87–96% (lock, carico puntuale) | ✅ su 01, ❌ su 04 |
+| UM4 (MITC4+) | 1.26% (n=32) | — | 2.45% (48×96) | ✅ supera il lock |
+| UM6/UM7 | no conv. | singolare | — | ❌ locking/singolare |
+
+Il pattern è coerente (niente "puzza" nei dati): sugli shell curvi funzionano solo
+elementi con anti-locking (S8R/S8 a integrazione ridotta, MITC4+, US45 in membrana);
+S4/S4R/S3 loccano. S8R è corroborato da elementi indipendenti (US45 0.4% su 01,
+UM4 2.45% su 04), quindi i suoi ottimi risultati non sono un artefatto.
+
 ## Conclusione S8R
 S8R nativo di ccx **è affidabile sui gusci curvi in campo elastico e NLGEOM** quando
 si usa il modello intero: 01 (0.2%), 02 (1.9%), 03 (curva Sze), 04 (2.2%).

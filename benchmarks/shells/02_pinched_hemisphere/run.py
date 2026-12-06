@@ -23,7 +23,7 @@ DATA = os.path.join(HERE, "data")
 IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 MESHES = (8, 12, 16)
-ELTYPES = ("S8R", "S3")
+ELTYPES = tuple(os.environ.get("ELTYPES", "S8R,S3").split(","))
 PMAX = 100.0
 P_LEVELS = (2, 40, 60, 100)  # P=2: rif. Belytschko 0.0924; 40/60/100: livelli NAFEMS 3DNLG-9
 REF_P, REF_UX = 2.0, 0.0924  # Belytschko et al. / MITC: P=2 per punto, u_radiale in A
