@@ -33,7 +33,7 @@ jobs:
       - name: "Build CalculiX"
         run: |
           mkdir build && cd build
-          cmake .. \
+          cmake .. -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_Fortran_COMPILER=$HOME/mm/env/bin/gfortran \
             -DCMAKE_C_COMPILER=gcc \
             -DSPOOLES=ON \
