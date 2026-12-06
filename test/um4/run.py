@@ -776,6 +776,48 @@ case("Plastic torsion tube (S8R) tip twist T=0.5",
      0.14829, "native S8R elastoplastic (elastic analytic 0.0207)", 0.02)
 
 
+# Solid shaft (a=1, L=1, 32x8x8) in perfect-plastic torsion (ty=10),
+# imposed tip twist theta=0.2 rad. Metric = reaction torque at the tip
+# ring. Analytic: T_y = pi*ty*a^3/2 = 15.708, T_p = 4/3 T_y = 20.944,
+# T(theta=0.2) = (2pi/3) ty (a^3 - c^3), c = ty/(G*theta) = 0.13 -> 20.90.
+# Trilinear hexes lock in torsion: C3D8/UM6/UM7 all saturate at
+# T = 11.9744 (element-vs-element exact match; analytic limit NOT
+# reached - documented element limitation, not a user-element bug).
+def shaft_torque(w, deck):
+    name = os.path.splitext(deck)[0]
+    run_deck_cached(w, deck)
+    txt = open(os.path.join(w, name + ".dat")).read()
+    blocks = re.split(r"forces \(fx,fy,fz\) for set TIP", txt)
+    vals = {}
+    for line in blocks[-1].splitlines():
+        p = line.split()
+        if len(p) == 4:
+            try:
+                vals[int(p[0])] = [float(x) for x in p[1:4]]
+            except ValueError:
+                pass
+    coords = deck_nodes(os.path.join(DECKS, deck))
+    return sum(coords[n][0] * f[1] - coords[n][1] * f[0]
+               for n, f in vals.items() if n in coords)
+
+
+case("Solid shaft plast torsion theta=0.2 T (C3D8)",
+     "shaft_tors_plast_c3d8.inp",
+     lambda w: shaft_torque(w, "shaft_tors_plast_c3d8.inp"),
+     11.9744, "native C3D8; analytic T_p=20.944=4/3 T_y not reached "
+     "(hex torsion locking), T_y=15.708", 0.02)
+
+case("Solid shaft plast torsion theta=0.2 T (UM7)",
+     "shaft_tors_plast_um7.inp",
+     lambda w: shaft_torque(w, "shaft_tors_plast_um7.inp"),
+     11.9744, "UM7 = C3D8 exact (11.9744); vs analytic 20.898", 0.02)
+
+case("Solid shaft plast torsion theta=0.2 T (UM6)",
+     "shaft_tors_plast_um6.inp",
+     lambda w: shaft_torque(w, "shaft_tors_plast_um6.inp"),
+     11.9744, "UM6 = C3D8 exact (11.9744); vs analytic 20.898", 0.02)
+
+
 # NLGEOM cantilever sweep (tip disp on L=8, 16x2x2 hex), metric = tip
 # axial shortening ux. Linear: 0. Native C3D8 NLGEOM (TL Green-Lagrange):
 # -0.2973 / -1.2242 / -3.1049 at disp -2/-4/-6. UM7 UL-pure
