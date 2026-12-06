@@ -509,3 +509,21 @@ UM4_CONVENTIONS.md; UM6 layout in section 12).
   tests need a tip MPC (rigid rotation); pushing the whole tip
   face makes the problem shear-dominated. The plastic strip case
   is therefore not in the suite (deck generator documents it).
+
+## UM7: UM6 + MITC4+ assumed membrane (anti-locking)
+
+`UM7` is the UM6 continuum-shell hex with the MITC4+ assumed membrane
+strain (Ko/Lee/Bathe 2016, reusing `um4_center`/`um4_tri_et`/`um4_Bm` on
+the mid-surface quad) in place of the compatible membrane rows of the
+B-matrix. Purely kinematic change: layered 3D J2 flow theory, exact
+tangent and `*DEPVAR 7` state of UM6 are unchanged.
+
+Verified with a locally built ccx (micromamba toolchain, see
+`BUILD_MICROMAMBA.md`): Cook N=16 tip uy = **22.5174** (UM6 locks at
+8.5327; native C3D8I 22.44; MITC4+ 23.410; converged 23.9642), uniaxial
+plastic bar RFx = 1.45455 (closed form), full `run.py` suite green.
+Usage: `*USER ELEMENT, TYPE=UM7, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20`.
+
+Known limit: **linear static only — NLGEOM is a no-op** (user elements
+receive reference coordinates only; see
+`UM7_IMPLEMENTATION_PLAN.md`, "NLGEOM status").

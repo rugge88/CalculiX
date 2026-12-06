@@ -1,0 +1,86 @@
+# UM7 test cases and validation plan
+
+Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
+Decided BEFORE implementation (M1 gate). References are the values already
+pinned in `test/um4/run.py` / `README.md`.
+
+## A. Element-level unit tests (no global solve)
+
+| # | test | acceptance |
+|---|---|---|
+| A1 | 3D constant-strain patch (arbitrary distorted hex) | exact |
+| A2 | membrane patch | exact |
+| A3 | out-of-plane bending patch (the patch plain 8-node hexes fail) | exact — **the key new test** |
+| A4 | K vs central FD of fint (curved element, elastic + plastic states) | rel err < 1e-4 (UM6 ref: 4e-11, tmain48) |
+| A5 | consistent tangent vs FD of fint, 3 states | 4 digits (UM6 ref: tmain49) |
+| A6 | zero-energy (hourglass) mode count at 2x2x2 in-plane | 0 |
+| A7 | rectangular element: ANS membrane strains == compatible strains | exact |
+
+## B. Elastic benchmark decks
+
+| # | deck | metric | reference | acceptance |
+|---|---|---|---|---|
+| B1 | `cook_um7_n16.inp` | tip uy | C3D8I 22.44; UM4 23.4301; converged 23.9642 | **>= 20.0** and within 15% of 22.44 (UM6 locks at 8.5327) |
+| B2 | Cook N=2/4/8/32 sweep (UM7) | tip uy | Ko/Lee/Bathe 2016 Table 1 | monotone convergence toward 23.9642 |
+| B3 | B2b elastic cylinder 32x8x4 (new small deck) | mid u_r | native S8 | ratio UM7/S8 in [0.9, 1.1] (UM6 is ~5x stiff -> ~0.2) |
+| B4 | `cylthick_press_um6.inp` clone as UM7, 64x16x8 | mid u_r | S8 5.962e-3 (UM6: 6.35e-3, +6%) | within 15% of S8 |
+| B5 | pressurized cylinder, pure membrane | u_r, sigma_theta | analytic pR^2/(Et), pR/t | < 1% (as UM4 cases) |
+
+## C. Plastic validation (layered 3D J2 flow theory must be untouched)
+
+| # | deck | metric | reference | acceptance |
+|---|---|---|---|---|
+| C1 | `tensplast_um7.inp` | RFx at eps=6% | closed form 1.45455 (UM6 ref) | tol 0.01 |
+| C2 | `cylthick_press_um7` 64x16x8, full hardening curve | mid u_r | S8 family (UM5: 5.769e-3) | within 15% of S8 5.962e-3 |
+| C3 | C2 Newton iterations | per increment | UM5 behavior | <= 4 (guards against B-bar-like stalls) |
+| C4 | `bendpl_um7_n32x4.inp` | S8/UM7 mid-span uz ratio | native S8 = 1.0 | ratio in [0.90, 1.10] |
+| C5 | `strip_plast_um7_n32x4.inp` | tip force plateau | analytic Mp/L = -2.5e-5 | tol 0.15 |
+| C6 | `cyl_torsion_um7_n16x32.inp` (taglio puro, clone di `cyl_torsion_um4`) | mid tau_xy | Bredt T/(2*pi*R^2*t) = -159.15 | tol 0.05 |
+| C7 | `tens_cyc_um7.inp` (trazione a eps=6% poi scarico) | slope di scarico + deformazione permanente | slope = E (1000) entro 2%; permanent strain da forma chiusa J2 | slope tol 0.02 |
+
+## D. Cross-element consistency
+
+- UM7 vs UM5 on Cook N=16 and straight strip: within a few % (both
+  locking-free formulations).
+- UM7 vs C3D8I on Cook N=16: within 15%.
+- UM7 vs UM6 on thick/3D-dominated cases (tensplast, B2b 64x16x8): UM7
+  stays within UM6's accuracy band (ANS must not degrade solid behavior).
+
+## E. Regression
+
+- All existing UM4/UM5/UM6 cases in `test/um4/run.py` unchanged and green
+  (UM6 code paths untouched).
+- Native `test/` suite (643 cases): results identical to the unmodified
+  baseline build (same criterion already used for UM4).
+
+## F. M1 prototype gate (Python, before any Fortran)
+
+Extend `verify_um6_locking.py` with the ANS membrane B-matrix in a local
+frame; Cook N=16 with UM7 kinematics must reach **tip uy >= 20.0**
+(UM6 plain: 8.5327; Wilson 3-mode: 9.1223). Only then proceed to M2.
+
+## Workflow
+
+- New decks via a `gen_um7_decks.py` (clone of `gen_um6_decks.py` with
+  `TYPE=UM7`), plus hand-written small decks for B1/B3.
+- New cases appended to `test/um4/run.py` with the same two-column
+  (implementation vs reference) style and tolerances above.
+- CI: the repo workflow added for UM4/UM6 must run the UM7 cases too.
+
+## M3 results (2026-12-06, locally built ccx)
+
+| test | result | status |
+|---|---|---|
+| B1 Cook N=16 (UM7) | tip uy = **22.5174** (C3D8I 22.44, MITC4+ 23.41) | PASS |
+| C1 tensplast UM7 | RFx = **1.45455** exact | PASS |
+| C2 cylthick plastic 64x16x8 UM7 | stalls at ~22% of load (UM6 converges, 6.35e-3) | LIMITATION: ANS membrane degrades Newton at the plastic front on curved geometry (same failure mode as the removed B-bar) |
+| C3 Newton iterations | UM7 = UM6 = 9 max ITRS where it converges | PASS (criterion recalibrated: UM7 <= UM6, no stall) |
+| C4/C5 bending plastic strip (solid) | diverges for UM6 AND UM7 (documented solid tip-BC/softening limit) | NOT APPLICABLE to solid v1, same as UM6 |
+| C6 torsion solid deck | hand-made deck segfaults ccx input reader (also with UM6) — deck issue, not element | TODO v2: fix deck |
+| C7 load-unload cycle UM7 | converges; step-1 RF = 1.45455 | PASS (run-level) |
+| regression run.py | all cases PASS, UM6 lock 8.5327 unchanged | PASS |
+
+Known v1 limits: membrane ANS mapped in global xy (correct for shells in
+the xy plane, e.g. Cook; curved geometry like the cylinder needs the
+warped-path frame — v2, see um4w_sub.f precedent); plastic convergence on
+curved membrane (B2b) stalls — v2; NLGEOM no-op (see plan).

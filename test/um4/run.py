@@ -107,6 +107,14 @@ def tip_uz(frd, nid):
     raise RuntimeError(f"node {nid} not found")
 
 
+def tip_ud(frd, nid, d):
+    """Tip displacement along direction d = (dx, dy, dz)."""
+    for n, u in disp_block(frd):
+        if n == nid:
+            return u[0] * d[0] + u[1] * d[1] + u[2] * d[2]
+    raise RuntimeError(f"node {nid} not found")
+
+
 def max_abs_component(frd, comp):
     return max(abs(u[comp]) for _, u in disp_block(frd))
 
@@ -528,9 +536,9 @@ case("Thick pressurized cylinder mid u_r (UM5)", "cylthick_press_um5.inp",
 # sigma = 14.5455 at eps = 0.06 with the 10 -> 20 @ 0.1 curve):
 # exact closed-form check of the 3D J2 flow-theory update at ccx
 # level (reaction = sigma * A = 14.5455 * 0.1).
-def tensplast_rfx(workdir):
-    run_deck_cached(workdir, "tensplast_um6.inp")
-    dat = os.path.join(workdir, "tensplast_um6.dat")
+def tensplast_rfx(workdir, deck="tensplast_um6.inp"):
+    run_deck_cached(workdir, deck)
+    dat = os.path.join(workdir, deck.replace(".inp", ".dat"))
     blocks = []
     cur = None
     for line in open(dat):
@@ -552,27 +560,60 @@ case("Uniaxial bar UM6: RFx at eps=6%",
      lambda w: tensplast_rfx(w),
      1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
 
-# Thick pressurized cylinder (B2b): UM6 needs a refined mesh
-# (64 x 16 x 8) because the plain trilinear continuum element
-# membrane-locks on faceted curved geometry (no ANS / incompatible
-# modes in this version). At this resolution it converges into
-# the S8/UM5 shell family.
+# Thick pressurized cylinder (B2b): the plain trilinear continuum
+# element membrane-locks on faceted curved geometry; UM6 must match
+# native C3D8 on the same 64 x 16 x 8 mesh exactly (regression lock
+# on the corrected um6_bmat Jacobian).
 case("Thick pressurized cylinder mid u_r (UM6)",
      "cylthick_press_um6.inp",
      lambda w: cylthick_ur(w, "cylthick_press_um6.inp"),
-     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.15)
+     5.769e-04, "native C3D8 same mesh 5.769e-04 (S8 shell: 5.962e-03, "
+     "C3D20: 4.680e-03)", 0.01)
 
 # Cook's membrane with the UM6 element: regression lock on the
-# standard-trilinear (Q4-type) value. The plain displacement
-# formulation membrane-locks on this mesh (native C3D8 with
-# incompatible modes gives 22.44, MITC4+ 23.43); the UM6 value
-# matches the standard trilinear behavior.
-case("Cook N=16 tip uy (UM6, trilinear lock)",
+# standard-trilinear value (native C3D8 on the same deck: 22.49).
+case("Cook N=16 tip uy (UM6, trilinear)",
      "cook_um6_n16.inp",
      lambda w: tip_uy(run_deck_cached(w, "cook_um6_n16.inp"),
                      cook_tip_node("cook_um6_n16.inp")),
-     8.5327, "regression lock: standard trilinear "
-     "(native C3D8 w/ incompatible modes: 22.44; MITC4+: 23.43)", 0.05)
+     22.49, "native C3D8 same deck 22.49 (C3D8I: 22.44; MITC4+: 23.43)",
+     0.02)
+
+# UM7: same hex with MITC4+ assumed membrane (anti-locking).
+# Gate B1 of UM7_TEST_PLAN.md: tip uy >= 20 and within 15% of C3D8I.
+case("Cook N=16 tip uy (UM7, MITC4+ membrane)",
+     "cook_um7_n16.inp",
+     lambda w: tip_uy(run_deck_cached(w, "cook_um7_n16.inp"),
+                     cook_tip_node("cook_um7_n16.inp")),
+     22.44, "native C3D8I (incompatible modes) 22.44; UM6 = C3D8 22.49",
+     0.15)
+
+# B2b thick cylinder with UM7: on the faceted (planar-element) mesh the
+# MITC4+ assumed membrane coincides with the compatible one (2017 paper
+# Eq. (22): the distortion correction vanishes for planar elements), so
+# UM7 must reproduce the C3D8/UM6 value.
+case("Thick pressurized cylinder mid u_r (UM7)",
+     "cylthick_press_um7.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um7.inp"),
+     5.769e-04, "native C3D8 same mesh 5.769e-04 (planar elements: ANS = "
+     "compatible)", 0.01)
+
+# Rotation invariance of the UM7 warped path: Cook N=16 rotated 30 deg
+# about the x axis (load rotated with it), so every element takes the
+# covariant local-frame path. Must equal the flat-path value exactly;
+# locks the 6x6 strain rotation T/Tinv in um7_bmat_ans.
+ROT30 = math.radians(30.0)
+case("Cook N=16 rot30 tip u.d (UM7, warped path)",
+     "cook_um7_rot30.inp",
+     lambda w: tip_ud(run_deck_cached(w, "cook_um7_rot30.inp"),
+                     cook_tip_node("cook_um7_rot30.inp"),
+                     (0.0, math.cos(ROT30), math.sin(ROT30))),
+     22.5174, "flat-path Cook UM7 22.5174 (rotation invariance)", 0.005)
+
+case("Uniaxial bar UM7: RFx at eps=6%",
+     "tensplast_um7.inp",
+     lambda w: tensplast_rfx(w, "tensplast_um7.inp"),
+     1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
 
 
 

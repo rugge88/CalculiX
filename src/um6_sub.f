@@ -46,7 +46,7 @@
         do j=1,3
           jac(i,j)=0.d0
           do a=1,8
-            jac(i,j)=jac(i,j)+dN(a,i)*X(a,j)
+            jac(i,j)=jac(i,j)+X(a,i)*dN(a,j)
           enddo
         enddo
       enddo

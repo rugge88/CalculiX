@@ -130,7 +130,8 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 	     (strcmp1(&lakon[8*i+1],"S45")==0)||
 	     (strcmp1(&lakon[8*i+1],"S3")==0)||
 	     (strcmp1(&lakon[8*i+1],"M4")==0)||(strcmp1(&lakon[8*i+1],"M5")==0)||
-	     (strcmp1(&lakon[8*i+1],"M6")==0)){
+	     (strcmp1(&lakon[8*i+1],"M6")==0)||
+	     (strcmp1(&lakon[8*i+1],"M7")==0)){
 	  
 	    /* user element
 	       number of dofs: 7th entry of label
@@ -363,7 +364,8 @@ void mastruct(ITG *nk, ITG *kon, ITG *ipkon, char *lakon, ITG *ne,
 	   (strcmp1(&lakon[8*i+1],"S45")==0)||
 	   (strcmp1(&lakon[8*i+1],"S3")==0)||
 	     (strcmp1(&lakon[8*i+1],"M4")==0)||(strcmp1(&lakon[8*i+1],"M5")==0)||
-	     (strcmp1(&lakon[8*i+1],"M6")==0)){
+	     (strcmp1(&lakon[8*i+1],"M6")==0)||
+	     (strcmp1(&lakon[8*i+1],"M7")==0)){
 	  
 	  /* user element
 	     number of dofs: 7th entry of label

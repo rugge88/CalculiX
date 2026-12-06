@@ -1,0 +1,11 @@
+build/
+test/um4/*.frd
+test/um4/*.dat
+test/um4/*.sta
+test/um4/*.12d
+test/um4/decks/*.frd
+test/um4/decks/*.dat
+test/um4/decks/*.sta
+test/um4/*.cvg
+test/um4/decks/*.cvg
+test/um4/decks/*.12d

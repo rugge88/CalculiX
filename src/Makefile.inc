@@ -275,6 +275,7 @@ e_c3d_u1.f \
 e_c3d_us3.f \
 e_c3d_us45.f \
 e_c3d_um4.f \
+     e_c3d_um7.f \
 e_c3d_u.f \
 e_c3d_vlhs.f \
 e_c3d_v1rhs.f \
@@ -929,6 +930,7 @@ us3_sub.f \
 us4_sub.f \
 um4_sub.f \
 um4w_sub.f \
+     um7_sub.f \
 userefinedmeshs.f \
 userelements.f \
 usermaterials.f \
