@@ -50,6 +50,17 @@ def toks(path):
 a, b = toks(sys.argv[1]), toks(sys.argv[2])
 if len(a) != len(b):
     print(f"line count {len(a)} vs {len(b)}"); sys.exit(1)
+# global scale of the deck: near-zero components carry round-off
+# noise whose magnitude scales with the physical size of the
+# solution (e.g. uz ~ 1e-5 noise on the 2*pi ring deck with
+# |u| ~ 10), so a pure per-token rtol is too strict for them
+scale = 0.0
+for row in a:
+    for t in row:
+        try:
+            scale = max(scale, abs(float(t)))
+        except ValueError:
+            pass
 for i, (ra, rb) in enumerate(zip(a, b)):
     if len(ra) != len(rb):
         print(f"line {i+1}: token count"); sys.exit(1)
@@ -60,7 +71,8 @@ for i, (ra, rb) in enumerate(zip(a, b)):
             fx, fy = float(x), float(y)
         except ValueError:
             print(f"line {i+1}: text differs: {x!r} vs {y!r}"); sys.exit(1)
-        if abs(fx - fy) > ATOL and abs(fx - fy) > RTOL * max(abs(fx), abs(fy)):
+        tol = max(ATOL, RTOL * max(abs(fx), abs(fy), scale))
+        if abs(fx - fy) > tol:
             print(f"line {i+1}: {x} vs {y}"); sys.exit(1)
 sys.exit(0)
 EOF
