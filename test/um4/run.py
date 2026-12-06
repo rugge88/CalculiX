@@ -552,27 +552,24 @@ case("Uniaxial bar UM6: RFx at eps=6%",
      lambda w: tensplast_rfx(w),
      1.45455, "3D J2 flow theory, closed form sigma*A", 0.01)
 
-# Thick pressurized cylinder (B2b): UM6 needs a refined mesh
-# (64 x 16 x 8) because the plain trilinear continuum element
-# membrane-locks on faceted curved geometry (no ANS / incompatible
-# modes in this version). At this resolution it converges into
-# the S8/UM5 shell family.
+# Thick pressurized cylinder (B2b): the plain trilinear continuum
+# element membrane-locks on faceted curved geometry; UM6 must match
+# native C3D8 on the same 64 x 16 x 8 mesh exactly (regression lock
+# on the corrected um6_bmat Jacobian).
 case("Thick pressurized cylinder mid u_r (UM6)",
      "cylthick_press_um6.inp",
      lambda w: cylthick_ur(w, "cylthick_press_um6.inp"),
-     5.962e-03, "native S8 5.962e-03 (C3D20: 4.680e-03)", 0.15)
+     5.769e-04, "native C3D8 same mesh 5.769e-04 (S8 shell: 5.962e-03, "
+     "C3D20: 4.680e-03)", 0.01)
 
 # Cook's membrane with the UM6 element: regression lock on the
-# standard-trilinear (Q4-type) value. The plain displacement
-# formulation membrane-locks on this mesh (native C3D8 with
-# incompatible modes gives 22.44, MITC4+ 23.43); the UM6 value
-# matches the standard trilinear behavior.
-case("Cook N=16 tip uy (UM6, trilinear lock)",
+# standard-trilinear value (native C3D8 on the same deck: 22.49).
+case("Cook N=16 tip uy (UM6, trilinear)",
      "cook_um6_n16.inp",
      lambda w: tip_uy(run_deck_cached(w, "cook_um6_n16.inp"),
                      cook_tip_node("cook_um6_n16.inp")),
-     8.5327, "regression lock: standard trilinear "
-     "(native C3D8 w/ incompatible modes: 22.44; MITC4+: 23.43)", 0.05)
+     22.49, "native C3D8 same deck 22.49 (C3D8I: 22.44; MITC4+: 23.43)",
+     0.02)
 
 # UM7: same hex with MITC4+ assumed membrane (anti-locking).
 # Gate B1 of UM7_TEST_PLAN.md: tip uy >= 20 and within 15% of C3D8I.
@@ -580,8 +577,18 @@ case("Cook N=16 tip uy (UM7, MITC4+ membrane)",
      "cook_um7_n16.inp",
      lambda w: tip_uy(run_deck_cached(w, "cook_um7_n16.inp"),
                      cook_tip_node("cook_um7_n16.inp")),
-     22.44, "native C3D8I (incompatible modes) 22.44; UM6 locks at 8.5327",
+     22.44, "native C3D8I (incompatible modes) 22.44; UM6 = C3D8 22.49",
      0.15)
+
+# B2b thick cylinder with UM7: on the faceted (planar-element) mesh the
+# MITC4+ assumed membrane coincides with the compatible one (2017 paper
+# Eq. (22): the distortion correction vanishes for planar elements), so
+# UM7 must reproduce the C3D8/UM6 value.
+case("Thick pressurized cylinder mid u_r (UM7)",
+     "cylthick_press_um7.inp",
+     lambda w: cylthick_ur(w, "cylthick_press_um7.inp"),
+     5.769e-04, "native C3D8 same mesh 5.769e-04 (planar elements: ANS = "
+     "compatible)", 0.01)
 
 case("Uniaxial bar UM7: RFx at eps=6%",
      "tensplast_um7.inp",

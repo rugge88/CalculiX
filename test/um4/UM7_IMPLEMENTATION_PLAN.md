@@ -4,6 +4,11 @@ Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
 Basis: `UM6_LOCKING_VERIFICATION.md` (locking reproduced: Cook N=16
 8.5327; Wilson modes only 9.1) and `UM7_ANS_EAS_LITERATURE.md`.
 
+> Correction (2026-12-06, later same day): the 8.5327 "UM6 lock" value
+> was an artifact of a transposed Jacobian in `um6_bmat` (see v2
+> section below). With the corrected B, UM6 = native C3D8 (Cook 22.49,
+> B2b 5.769e-4); the historical 8.5327/6.35e-3 references are superseded.
+
 ## 1. Design decision
 
 **UM7 = UM6 with ANS (assumed natural strain / MITC-type) interpolation of
@@ -152,16 +157,39 @@ the ANS membrane (UM6 converges); solid bending-plastic strip not
 applicable (same as UM6); membrane ANS currently mapped in global xy —
 curved shells need the warped-path frame (v2).
 
-## v2 warped status (2026-12-06)
+## v2 warped status (2026-12-06, updated after bug fixes)
 
-`um7_bmat_ans` now switches on the mid-surface quad normal: flat
-horizontal (|nrm_z|~1) uses the proven global mapping (Cook N=16 =
-22.5174 exact); warped/curved uses the covariant local-frame path
-(frame e1=g1/|g1|, e2=nrm x e1 at (xi,eta), Tm conversion from the
-duals at (xi,eta), full B rotated global<->local) following the um4w
-convention. Verified with local ccx: Cook 22.5174 PASS; elastic B2b
-64x16x8 u_r = 1.41e-3 vs S8 5.962e-3 -> still ~4x stiff on curved
-membrane.
+`um7_bmat_ans` switches on the mid-surface quad normal: flat
+horizontal (|nrm_z|~1) uses the proven global mapping; warped/curved
+uses the covariant local-frame path (frame e1=g1/|g1|, e2=nrm x e1 at
+(xi,eta), Tm conversion from the duals at (xi,eta), full B rotated
+global<->local) following the um4w convention.
+
+Two real bugs were found and fixed while aligning the warped path with
+the literature (both verified against native C3D8 and by rotation
+invariance of Cook):
+- `um7_bmat_ans` warped path: the 6x6 strain rotation T was wrong
+  (normal block = identity, wrong shear couplings, uninitialized
+  entries) and the back-rotation used T^T; the correct inverse of the
+  engineering-strain rotation is T(Q^T), not T^T (shear components
+  carry the factor 2, so T is not orthogonal in the standard metric).
+  Fixed and unit-verified (T(Q) @ T(Q^T) = I, exact rotation of
+  eps_l = T eps_g).
+- `um6_bmat`: the Jacobian was assembled transposed
+  (jac(i,j) = dN(a,i)*X(a,j) = dx_j/dxi_i), so the B assembly used a
+  row of J^-1 instead of the column -> wrong B for any element with
+  non-symmetric J (sheared/warped hexes; invisible on axis-aligned
+  cubes). Fixed to jac(i,j) = X(a,i)*dN(a,j). After the fix UM6
+  reproduces native C3D8 exactly (Cook 22.49, B2b 5.769e-04).
+
+Verified with local ccx after the fixes:
+- Cook N=16 UM7 = 22.5174 (flat path, unchanged); rotation invariance
+  of the warped path: Cook rotated 30 deg about x gives 22.5174 exact.
+- Elastic B2b 64x16x8: UM7 u_r = 5.771e-4 = UM6 = native C3D8 5.769e-4
+  (S8 shell 5.962e-3, C3D20 4.680e-3). On this faceted mesh every
+  element is planar, so the 2017 distortion correction (below) equals
+  the compatible bilinear term and the ANS membrane does not unlock the
+  thick-cylinder membrane response; UM7 == C3D8 there is expected.
 
 Literature (see UM7_ANS_EAS_LITERATURE.md): the correct curved-shell
 formulation is fully covariant in natural coordinates with the
@@ -194,7 +222,16 @@ For the 8-node SOLID (UM7's actual type), the dedicated reference is:
 - Ko, Lee & Bathe 2017, "A new MITC4+ shell element", Comput. Struct.
   182, 404-418: improved 3D tying positions for distorted curved meshes.
 
-Remaining gap: elastic B2b 64x16x8 u_r = 1.41e-3 vs S8 5.962e-3 (~4x
-stiff) on the warped path; Cook flat exact. TODO: align the warped
-membrane tying with the 2017 paper or adopt the 3D-MITC8 assumed strain
-field, then re-run B2b + full suite.
+Literature check (2017 paper, PDF from MIT, Eqs. 17-26): the five
+tying points (A)-(E) and the Choi-Paik field Eq. (18)-(19) are
+exactly what `um4_tri_et`/`EAB` implement. The 2017 novelty is the
+assumed bilinear shear term ~e_m^bil_rs built from the distortion
+vector xd with constants B1..B5 = (cr^2, cs^2, 2 cr cs, -cr, -cs)/d
+(Eq. 21-26); by the patch-test condition Eq. (22) it equals the
+compatible xd.ud term whenever the element is planar (xd.n = 0), so
+for faceted curved meshes (B2b) 2017 = 2016 and the remaining B2b gap
+is NOT the tying positions. Next literature target for genuinely warped
+elements: the 2017 Eq. (21)-(26) distortion term, or the 3D-MITC8
+assumed strain field (Ko & Bathe 2018) for the solid. TODO: implement
+the 2017 distortion term in the warped path and re-run B2b + a warped
+benchmark + full suite.
