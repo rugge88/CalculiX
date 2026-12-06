@@ -1,0 +1,26 @@
+# SCHEDA 04 — Pinched cylinder con diaframmi (MacNeal-Harder, lineare)
+
+## Definizione
+- Cilindro R = 300, L = 600, t = 3, E = 3×10⁶, ν = 0.3; ottavo di modello (x ∈ [0,300], φ ∈ [0,90°])
+- Vincoli: diaframma a x = 300 (uy = uz = 0); simmetrie ux = 0 (x=0), uy = 0 (φ=0), uz = 0 (φ=90°)
+- Carico: −0.25 in z al nodo (x=0, φ=0) (quarto del pinch unitario)
+- Riferimento: u_z = **−1.8248×10⁻⁵** (Belytschko et al. 1985 / MacNeal-Harder 1985)
+
+## Risultati ccx (uz al nodo caricato)
+| elemento | n=8 | n=16 | n=32 | n=64 |
+|---|---|---|---|---|
+| S8R | −6.165e−5 | −6.097e−5 | −5.921e−5 | −5.796e−5 |
+| S8  | −4.293e−5 | −5.698e−5 | −5.772e−5 | −5.724e−5 |
+| S3  | −3.539e−5 | −4.978e−5 | −5.310e−5 | −5.301e−5 |
+
+Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk`.
+
+## Analisi
+- Tutti gli elementi convergono a ≈ −5.3…−5.8×10⁻⁵, cioè ~3× il riferimento: stesso pattern del caso 01 — **drilling DOF a rigidezza nulla** su geometria curva → guscio sistematicamente troppo morbido, nessuna convergenza al valore di rif.
+- MITC4 (Kratos/FieldCraft) arriva a −1.80e−5 (1.15%); ccx S8R/S8/S3 non raggiungono il riferimento con mesh fino a 64×64.
+- Verifica di consistenza: BC e carico verificati contro la definizione standard (ottavo, quarto di pinch).
+
+## Riproduzione
+```sh
+CCX=/path/to/CalculiX python3 run.py
+```

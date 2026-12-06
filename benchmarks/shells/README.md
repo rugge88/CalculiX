@@ -18,12 +18,12 @@ Ogni cartella `NN_<nome>/` contiene:
 
 | # | Benchmark | Tipo | Elemento ccx | Riferimento letterario | Stato |
 |---|-----------|------|--------------|------------------------|-------|
-| 01 | Scordelis-Lo roof | lineare | S8/S8R/S3 | MacNeal & Harder 1985, w = -0.3024 | pending |
-| 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | NAFEMS 3DNLG-9 (R0024) | pending |
-| 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R/S3 | Sze, Liu & Lo 2004 | pending |
-| 04 | Open cylinder radial pull / pinched cylinder | NLGEOM | S8R/S3 | Sze, Liu & Lo 2004 | pending |
+| 01 | Scordelis-Lo roof | lineare | S8/S8R/S3 | MacNeal & Harder 1985, w = -0.3024 | done (soft per drilling DOF: -0.41) |
+| 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | NAFEMS 3DNLG-9, 0.0924 | done (S3 n=16: 0.1025 a P=100) |
+| 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R/S3 | Sze, Liu & Lo 2004 | done (curva P-w, controllo di spostamento) |
+| 04 | Pinched cylinder (diaframmi) | lineare | S8R/S8/S3 | MacNeal-Harder, -1.8248e-5 | done (3x soft per drilling DOF) |
 | 05 | Curved cantilever, end load | NLGEOM | S8R (shell) | NAFEMS 3DNLG-5 | pending |
-| 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R | NAFEMS 3DNLG-8 | pending |
+| 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R/S3 | NAFEMS 3DNLG-8, M_p=4σR²t | done (parziale: soft 12x, diverge in plastico) |
 
 ## Ambiente di esecuzione
 

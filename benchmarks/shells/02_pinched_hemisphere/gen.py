@@ -91,7 +91,7 @@ def build(n, eltype, pmax):
         "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
         "*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T,
         "*BOUNDARY", "NPH0, 2, 2", "NPH90, 1, 1",
-        "*STEP", "*STATIC, NLGEOM, INC=50",
+        "*STEP, NLGEOM", "*STATIC, INC=50",
         "*CLOAD",
         "%8d, 1, %14.8E" % (nodeA, -pmax),
         "%8d, 2, %14.8E" % (nodeB, pmax),
