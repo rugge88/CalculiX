@@ -243,9 +243,9 @@
 !     B-matrix)
 !
       subroutine um7_K(X,ueg,E,un,rho,plicon,nplicon,npmat_,
-     &     ntmat_,imat,plact,stini,K,M)
+     &     ntmat_,imat,plact,stini,K,M,icora)
       implicit none
-      integer npmat_,ntmat_,imat,plact
+      integer npmat_,ntmat_,imat,plact,icora
       integer nplicon(0:ntmat_,*)
       real*8 X(8,3),ueg(24),E,un,rho
       real*8 plicon(0:2*npmat_,ntmat_,*)
@@ -255,7 +255,8 @@
       real*8 eps(6),sig(6),Ct(6,6),stn(7),stnew(7)
       real*8 gp(2),tl(5),wl(5),N(8),dN(8,3),jac(3,3)
       real*8 detJ,det,wg,dd
-      integer i,j,l,kk,ii,jj,it,kgp,a
+      real*8 grd(8,3),grds(8,3,20),S3(3,3),ss,epsgl(6),epsgls(6,20)
+      integer i,j,l,kk,ii,jj,it,kgp,a,bb,dof,pp,qq
 !
       gp(1)=-0.577350269189626d0
       gp(2)=+0.577350269189626d0
@@ -276,10 +277,21 @@
           kgp=kgp+1
           do it=1,5
             kk=(kgp-1)*5+it
-            call um7_bmat_ans(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            if(icora.eq.1) then
+              call um7_bmat_gl(X,gp(ii),gp(jj),tl(it),ueg,B,detJ,grd,
+     &             epsgl)
+            else
+              call um7_bmat_ans(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            endif
             do i=1,6
               do j=1,24
                 Bs(i,j,kk)=B(i,j)
+              enddo
+              epsgls(i,kk)=epsgl(i)
+            enddo
+            do a=1,8
+              do j=1,3
+                grds(a,j,kk)=grd(a,j)
               enddo
             enddo
             dets(kk)=detJ
@@ -296,12 +308,18 @@
       do kk=1,20
         detJ=dets(kk)
         if(detJ.le.0.d0) cycle
-        do i=1,6
-          eps(i)=0.d0
-          do j=1,24
-            eps(i)=eps(i)+Bs(i,j,kk)*ueg(j)
+        if(icora.eq.1) then
+          do i=1,6
+            eps(i)=epsgls(i,kk)
           enddo
-        enddo
+        else
+          do i=1,6
+            eps(i)=0.d0
+            do j=1,24
+              eps(i)=eps(i)+Bs(i,j,kk)*ueg(j)
+            enddo
+          enddo
+        endif
         if(plact.eq.1) then
           do i=1,7
             stn(i)=stini(i,kk)
@@ -326,6 +344,12 @@
           Ct(4,4)=E/(2.d0*(1.d0+un))
           Ct(5,5)=Ct(4,4)
           Ct(6,6)=Ct(4,4)
+          do l=1,6
+            sig(l)=0.d0
+            do i=1,6
+              sig(l)=sig(l)+Ct(l,i)*eps(i)
+            enddo
+          enddo
         endif
         do i=1,24
           do j=1,24
@@ -339,6 +363,31 @@
             K(i,j)=K(i,j)+ws(kk)*detJ*dd
           enddo
         enddo
+        if(icora.eq.1) then
+          S3(1,1)=sig(1)
+          S3(2,2)=sig(2)
+          S3(3,3)=sig(3)
+          S3(1,2)=sig(4)
+          S3(2,1)=sig(4)
+          S3(2,3)=sig(5)
+          S3(3,2)=sig(5)
+          S3(3,1)=sig(6)
+          S3(1,3)=sig(6)
+          do a=1,8
+            do bb=1,8
+              ss=0.d0
+              do pp=1,3
+                do qq=1,3
+                  ss=ss+grds(a,pp,kk)*S3(pp,qq)*grds(bb,qq,kk)
+                enddo
+              enddo
+              do dof=1,3
+                K(3*(a-1)+dof,3*(bb-1)+dof)=K(3*(a-1)+dof,
+     &           3*(bb-1)+dof)+ws(kk)*detJ*ss
+              enddo
+            enddo
+          enddo
+        endif
       enddo
 !
       do i=1,24
@@ -380,15 +429,15 @@
 !     and updated per-point state
 !
       subroutine um7_fint(X,ueg,E,un,plicon,nplicon,npmat_,
-     &     ntmat_,imat,plact,stini,fint,stnew,sig20,eps20)
+     &     ntmat_,imat,plact,stini,fint,stnew,sig20,eps20,icora)
       implicit none
-      integer npmat_,ntmat_,imat,plact
+      integer npmat_,ntmat_,imat,plact,icora
       integer nplicon(0:ntmat_,*)
       real*8 X(8,3),ueg(24),E,un
       real*8 plicon(0:2*npmat_,ntmat_,*)
       real*8 stini(7,20),fint(24),stnew(7,20)
       real*8 sig20(6,20),eps20(6,20)
-      real*8 B(6,24),Bv(24)
+      real*8 B(6,24),Bv(24),grd(8,3),epsgl(6),epsgls(6,20)
       real*8 Bs(6,24,20),dets(20),ws(20)
       real*8 eps(6),sig(6),Ct(6,6),stn(7)
       real*8 gp(2),tl(5),wl(5),detJ,dd
@@ -416,11 +465,17 @@
           kgp=kgp+1
           do it=1,5
             kk=(kgp-1)*5+it
-            call um7_bmat_ans(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            if(icora.eq.1) then
+              call um7_bmat_gl(X,gp(ii),gp(jj),tl(it),ueg,B,detJ,grd,
+     &             epsgl)
+            else
+              call um7_bmat_ans(X,gp(ii),gp(jj),tl(it),B,detJ,Bv)
+            endif
             do i=1,6
               do j=1,24
                 Bs(i,j,kk)=B(i,j)
               enddo
+              epsgls(i,kk)=epsgl(i)
             enddo
             dets(kk)=detJ
             ws(kk)=wl(it)
@@ -430,12 +485,18 @@
       do kk=1,20
         detJ=dets(kk)
         if(detJ.le.0.d0) cycle
-        do i=1,6
-          eps(i)=0.d0
-          do j=1,24
-            eps(i)=eps(i)+Bs(i,j,kk)*ueg(j)
+        if(icora.eq.1) then
+          do i=1,6
+            eps(i)=epsgls(i,kk)
           enddo
-        enddo
+        else
+          do i=1,6
+            eps(i)=0.d0
+            do j=1,24
+              eps(i)=eps(i)+Bs(i,j,kk)*ueg(j)
+            enddo
+          enddo
+        endif
         do i=1,7
           stn(i)=stini(i,kk)
         enddo
@@ -453,5 +514,94 @@
           fint(i)=fint(i)+ws(kk)*detJ*dd
         enddo
       enddo
+      return
+      end
+
+!     TL Green-Lagrange mode (NLGEOM for solids, like native C3D8 and
+!     Unical solid-shells): reference geometry X0, F = I + G(u),
+!     E = 0.5(F^T F - I), Bgl = dE/du (engineering shear rows).
+!
+      subroutine um7_bmat_gl(X0,xi,eta,zet,ueg,Bgl,detJ,grd,epsgl)
+      implicit none
+      real*8 X0(8,3),xi,eta,zet,ueg(24),Bgl(6,24),detJ,grd(8,3),epsgl(6)
+      real*8 N(8),dN(8,3),jac(3,3),invJ(3,3),det
+      real*8 grad(8,3),FF(3,3),GG(3,3)
+      integer i,j,k,a,d,m
+!
+      call um6_shp(xi,eta,zet,N,dN)
+      do i=1,3
+        do j=1,3
+          jac(i,j)=0.d0
+          do a=1,8
+            jac(i,j)=jac(i,j)+dN(a,i)*X0(a,j)
+          enddo
+        enddo
+      enddo
+      det=jac(1,1)*(jac(2,2)*jac(3,3)-jac(2,3)*jac(3,2))
+     &   -jac(1,2)*(jac(2,1)*jac(3,3)-jac(2,3)*jac(3,1))
+     &   +jac(1,3)*(jac(2,1)*jac(3,2)-jac(2,2)*jac(3,1))
+      invJ(1,1)=(jac(2,2)*jac(3,3)-jac(2,3)*jac(3,2))/det
+      invJ(1,2)=(jac(1,3)*jac(3,2)-jac(1,2)*jac(3,3))/det
+      invJ(1,3)=(jac(1,2)*jac(2,3)-jac(1,3)*jac(2,2))/det
+      invJ(2,1)=(jac(2,3)*jac(3,1)-jac(2,1)*jac(3,3))/det
+      invJ(2,2)=(jac(1,1)*jac(3,3)-jac(1,3)*jac(3,1))/det
+      invJ(2,3)=(jac(1,3)*jac(2,1)-jac(1,1)*jac(2,3))/det
+      invJ(3,1)=(jac(2,1)*jac(3,2)-jac(2,2)*jac(3,1))/det
+      invJ(3,2)=(jac(1,2)*jac(3,1)-jac(1,1)*jac(3,2))/det
+      invJ(3,3)=(jac(1,1)*jac(2,2)-jac(1,2)*jac(2,1))/det
+      detJ=det
+      do a=1,8
+        do j=1,3
+          grad(a,j)=0.d0
+          do k=1,3
+            grad(a,j)=grad(a,j)+invJ(j,k)*dN(a,k)
+          enddo
+        enddo
+      enddo
+      do i=1,3
+        do j=1,3
+          GG(i,j)=0.d0
+          do a=1,8
+            GG(i,j)=GG(i,j)+grad(a,j)*ueg(3*(a-1)+i)
+          enddo
+          FF(i,j)=GG(i,j)
+        enddo
+        FF(i,i)=FF(i,i)+1.d0
+      enddo
+!     dE_mn/du_{a,d} = 0.5 (g_{a,m} F_{d,n} + F_{d,m} g_{a,n})
+      do a=1,8
+        do d=1,3
+          m=3*(a-1)+d
+          Bgl(1,m)=grad(a,1)*FF(d,1)
+          Bgl(2,m)=grad(a,2)*FF(d,2)
+          Bgl(3,m)=grad(a,3)*FF(d,3)
+          Bgl(4,m)=grad(a,1)*FF(d,2)+FF(d,1)*grad(a,2)
+          Bgl(5,m)=grad(a,2)*FF(d,3)+FF(d,2)*grad(a,3)
+          Bgl(6,m)=grad(a,3)*FF(d,1)+FF(d,3)*grad(a,1)
+        enddo
+      enddo
+      do a=1,8
+        do j=1,3
+          grd(a,j)=grad(a,j)
+        enddo
+      enddo
+!     Green-Lagrange strain E = 0.5(F^T F - I), engineering shear rows
+      epsgl(1)=0.d0
+      epsgl(2)=0.d0
+      epsgl(3)=0.d0
+      epsgl(4)=0.d0
+      epsgl(5)=0.d0
+      epsgl(6)=0.d0
+      do k=1,3
+        epsgl(1)=epsgl(1)+FF(k,1)*FF(k,1)
+        epsgl(2)=epsgl(2)+FF(k,2)*FF(k,2)
+        epsgl(3)=epsgl(3)+FF(k,3)*FF(k,3)
+        epsgl(4)=epsgl(4)+FF(k,1)*FF(k,2)
+        epsgl(5)=epsgl(5)+FF(k,2)*FF(k,3)
+        epsgl(6)=epsgl(6)+FF(k,3)*FF(k,1)
+      enddo
+      epsgl(1)=0.5d0*(epsgl(1)-1.d0)
+      epsgl(2)=0.5d0*(epsgl(2)-1.d0)
+      epsgl(3)=0.5d0*(epsgl(3)-1.d0)
       return
       end

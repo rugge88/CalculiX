@@ -686,7 +686,7 @@ def cant_tip_uz(w, deck):
 
 case("Cantilever NLGEOM tip uz (UM7)", "cant_nlgeom_um7.inp",
      lambda w: cant_tip_uz(w, "cant_nlgeom_um7.inp"),
-     -2.29040, "UM7 linear -2.38570; C3D8 NLGEOM -1.71254 (locks)", 0.02)
+     -1.71252, "UM7 TL Green-Lagrange; C3D8 NLGEOM -1.71254 (match)", 0.02)
 
 case("Cantilever linear tip uz (UM7)", "cant_lin_um7.inp",
      lambda w: cant_tip_uz(w, "cant_lin_um7.inp"),
@@ -799,9 +799,9 @@ case("Cantilever big rot NLGEOM tip ux (C3D8)", "cant_big_nlgeom_c3d8.inp",
      lambda w: cant_tip_ux(w, "cant_big_nlgeom_c3d8.inp"),
      -3.10489, "native C3D8 NLGEOM (TL Green-Lagrange)", 0.02)
 
-case("Cantilever big rot NLGEOM tip ux (UM7 UL)", "cant_big_nlgeom_um7.inp",
+case("Cantilever big rot NLGEOM tip ux (UM7)", "cant_big_nlgeom_um7.inp",
      lambda w: cant_tip_ux(w, "cant_big_nlgeom_um7.inp"),
-     -4.49436, "UM7 UL-pure Xg=co+vold; C3D8 -3.1049 (45% off at 0.75L)", 0.02)
+     -3.10491, "UM7 TL Green-Lagrange; C3D8 -3.10489 (match)", 0.02)
 
 case("Cantilever big rot linear tip ux (UM7)", "cant_big_lin_um7.inp",
      lambda w: cant_tip_ux(w, "cant_big_lin_um7.inp"),

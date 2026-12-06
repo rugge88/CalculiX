@@ -63,6 +63,7 @@
      &  alcon(0:6,ntmat_,*),thicke(mi(3),*),coefmpc(*),
      &  veold(0:mi(2),*),doubleglob(*),dtime,ttime,time,coriolis,
      &  E,un,ueg(24),Kmat(24,24),Mmat(24,24),Xg(8,3)
+      integer icora
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
      &  nelem,elcon,nelcon,rhcon,nrhcon,alcon,nalcon,alzero,
@@ -91,13 +92,14 @@
       do i=1,8
         do j=1,3
           Xg(i,j)=co(j,konl(i))
-!     NLGEOM: use the current configuration (same convention as
-!     the native elements in e_c3d: q = xl + voldl)
-          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-            Xg(i,j)=Xg(i,j)+vold(j,konl(i))
-          endif
         enddo
       enddo
+!     NLGEOM: TL Green-Lagrange mode — reference geometry Xg=co,
+!     strain E=0.5(F^T F - I) via um7_bmat_gl
+      icora=0
+      if(iperturb(2).eq.1) then
+        icora=1
+      endif
 !
       if(ithermal(1).ne.0) then
         write(*,*) '*ERROR in e_c3d_um7: thermal loading not'
@@ -128,7 +130,7 @@
 !
       call um7_K(Xg,ueg,E,un,rho,plicon,nplicon,npmat_,
      &     ntmat_,imat,um4pl_active(nplicon,ntmat_,npmat_,imat),
-     &     stini,Kmat,Mmat)
+     &     stini,Kmat,Mmat,icora)
 !
       do i=1,24
         do j=1,24

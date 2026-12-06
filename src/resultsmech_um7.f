@@ -77,6 +77,7 @@
      &     t0g(2,*),t1g(2,*)
 !
       real*8 stini(7,20),stnew(7,20),Xg(8,3),ueg(24),fintg(24)
+      integer icora
       real*8 sig20(6,20),eps20(6,20)
 !
       indexe=ipkon(i)
@@ -91,13 +92,14 @@
       do k=1,8
         do j=1,3
           Xg(k,j)=co(j,konl(k))
-!     NLGEOM: current configuration (e_c3d convention q = xl + voldl)
-          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
-            Xg(k,j)=Xg(k,j)+vold(j,konl(k))
-          endif
           ueg(j+3*(k-1))=v(j,konl(k))
         enddo
       enddo
+!     NLGEOM: TL Green-Lagrange mode (reference geometry Xg=co)
+      icora=0
+      if(iperturb(2).eq.1) then
+        icora=1
+      endif
 !
       if((iperturb(1).ge.2).or.((iperturb(1).le.0).and.(iout.lt.1)))
      &     then
@@ -133,10 +135,10 @@
           call exit(201)
         endif
         call um7_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
-     &       ntmat_,imat,1,stini,fintg,stnew,sig20,eps20)
+     &       ntmat_,imat,1,stini,fintg,stnew,sig20,eps20,icora)
       else
         call um7_fint(Xg,ueg,E,un,plicon,nplicon,npmat_,
-     &       ntmat_,imat,0,stini,fintg,stnew,sig20,eps20)
+     &       ntmat_,imat,0,stini,fintg,stnew,sig20,eps20,icora)
       endif
 !
 !     element stress/strain output at the integration points
