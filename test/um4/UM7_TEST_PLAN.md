@@ -35,6 +35,8 @@ pinned in `test/um4/run.py` / `README.md`.
 | C3 | C2 Newton iterations | per increment | UM5 behavior | <= 4 (guards against B-bar-like stalls) |
 | C4 | `bendpl_um7_n32x4.inp` | S8/UM7 mid-span uz ratio | native S8 = 1.0 | ratio in [0.90, 1.10] |
 | C5 | `strip_plast_um7_n32x4.inp` | tip force plateau | analytic Mp/L = -2.5e-5 | tol 0.15 |
+| C6 | `cyl_torsion_um7_n16x32.inp` (taglio puro, clone di `cyl_torsion_um4`) | mid tau_xy | Bredt T/(2*pi*R^2*t) = -159.15 | tol 0.05 |
+| C7 | `tens_cyc_um7.inp` (trazione a eps=6% poi scarico) | slope di scarico + deformazione permanente | slope = E (1000) entro 2%; permanent strain da forma chiusa J2 | slope tol 0.02 |
 
 ## D. Cross-element consistency
 
