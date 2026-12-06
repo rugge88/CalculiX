@@ -294,12 +294,30 @@ analyses cannot pass them: use displacement control.
     parametrization and cannot converge, no matter how good
     the element tangent is. Note that re-activating `addshell`
     would NOT fix this: it converts the composed rotation back
-    to a vector with `acos`, singular already at pi. The clean
-    fix would be a quaternion (or incremental) nodal rotation
-    state in the solver core. The corotational element itself
+    to a vector with `acos`, singular already at pi. The corotational
+    element itself
     is exact for any accumulated value below 2*pi (see the
     `us45nlringclose` benchmark, which closes at kappa*L = pi,
     the injectivity boundary).
+
+    **Status after this work: the core observation above is
+    unchanged (the solver still adds rotation increments
+    vectorially, `addshell` is still dormant, and a core-side
+    quaternion nodal state is still out of scope for a
+    user-element PR), but the *consequence for US45* is
+    superseded twice over.** (a) The element now keeps its own
+    exact nodal rotation state: with `*DEPVAR, 4` the UL update
+    stores unit quaternions in `xstate` (section 6) and the
+    accumulated dof degenerates into a mere container of
+    increments — the tangent is regular at ANY total rotation.
+    (b) Even the default TOTAL formulation, once the residual
+    was made conservative and the tangent analytic, closes the
+    rotation-controlled full 2*pi ring (`us45nlringclose2pi`,
+    committed reference). What remains true: a LOAD-controlled
+    path whose nodal rotation passes through |theta| = 2*pi
+    still walks into the parametrization singularity in total
+    mode, and future user elements without their own rotation
+    state inherit the original limitation in full.
 
 19. **The NLGEOM force-residual norm degenerates without real
     forces.** With moment-only loading or rotation control,
@@ -739,9 +757,19 @@ this work:
 3. Updated-Lagrangian corotational (refresh the reference
    frame each increment): would keep the relative rotations
    small by construction, but requires per-element persistent
-   state, which user elements do not have in ccx (fragile
-   with restart/MPI). It would not remove (a) either: the
-   accumulated dof is what degenerates.
+   state. **Superseded by the work itself: this was believed
+   impossible for user elements ("no per-element persistent
+   state in ccx"), but `xstate(nstate_,mi(1),nelem)` IS that
+   channel and has the correct lifecycle (committed to
+   `xstateini` at increment start, restored with `vold<-vini`
+   on cutbacks, replicated across threads, written by
+   restart). Implemented as opt-in via `*DEPVAR, 4`
+   (section 6); it removes the degeneration because the
+   assembled tangent is the derivative w.r.t. the INCREMENT,
+   regular everywhere, with the total rotation carried by the
+   stored quaternion. It does not remove (a) — the solver's
+   accumulated dof stays additive — but (a) no longer
+   matters when the element state is exact."
 4. Geometrically exact shell (Simo-type) formulation: would
    replace the whole local formulation; overkill for US45.
 Chosen: 1 (element-side exactness), documented here.
@@ -846,6 +874,42 @@ element independent.
    (or the literature value) before regenerating references.
 
 ## 6. WIP: updated-Lagrangian rotation update via the element state
+
+**Recap: formulation modes and their defaults.**
+
+| mode | when it is active | reference geometry | nodal rotation state | status |
+|---|---|---|---|---|
+| TOTAL (default) | always, unless the UL gate fires | undeformed `xg0` per increment | accumulated rotation vector in the dof itself (core adds increments) | used by ALL committed decks; closes even the rotation-controlled 2*pi ring after the conservative-residual fix |
+| UL (opt-in) | `nstate_ >= 4` AND `iperturb(2)=1` (NLGEOM) AND `iperturb(1)>=2` AND not the buckling pass (`e_c3d_us45.f`, `resultsmech_us45.f`) | refreshed each increment | unit quaternion in `xstate(1:4,node,elem)`, composed with the per-iteration increment | validated to 7 digits on the roll-up; stalls at ~4.6 rad RELATIVE rotation per increment (open item) |
+| buckling | eigenvalue pass (`*BUCKLE`) | undeformed | rotations irrelevant (linear perturbation) | always runs in total mode (`buckling.ne.1` is part of the UL gate) |
+
+Defaults and gotchas:
+- The default is the TOTAL formulation: a deck that declares
+  no state variables gets exactly the committed reference
+  behavior (all `*.dat.ref` regenerate identical to printed
+  accuracy; the only observed deviations are round-off noise
+  at 1e-17 level plus one 0.1% deviation on a ~1e-4 value in
+  the annulus deck, present also with a pristine binary and
+  therefore machine/threading related, not formulation
+  related).
+- The UL gate is INDIRECT: it keys on `nstate_ >= 4`, i.e. any
+  material that declares 4+ state variables for OTHER purposes
+  (plasticity, damping, user state) silently switches US45 to
+  the UL update. If the extra state is not meant to change the
+  kinematics, either accept UL (it is exact where it converges)
+  or keep `*DEPVAR < 4`.
+- `iperturb(1)=2` is set BY `*STEP,NLGEOM` itself (steps.f;
+  the value means "nonlinear solution": 0=linear, 1=*PERTURBATION
+  buckling, 2=NLGEOM, -1=the elastic first-increment pass which
+  temporarily overrides it in nonlingeo.c). `iperturb(2)=1` is
+  the NLGEOM flag of the step. Net effect of the gate: the
+  quaternion update runs only in genuine NLGEOM static
+  increments and is skipped in the elastic first pass, in
+  linear steps and in the buckling pass.
+- The quaternions live in the FIRST 4 slots of `xstate`;
+  `resultsmech_us45` initializes them to the identity when it
+  finds zeros, so a pre-existing restart with zero state reads
+  back as "no rotation yet".
 
 **Status: work in progress. Implemented and validated in
 isolation (the roll-up in UL mode reproduces the total-
