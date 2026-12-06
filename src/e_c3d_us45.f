@@ -457,13 +457,13 @@
       !
       if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
 !
-!     geometrically nonlinear calculation: consistent tangent of
-!     the corotational internal force (the local stiffness matrix
-!     Kshell is constant, the nonlinearity is in the frame and in
-!     the local displacement extraction)
+!     geometrically nonlinear calculation: ANALYTIC consistent
+!     tangent of the corotational internal force (cora_tangenta;
+!     the FD reference cora_tangent gives the same matrix to FD
+!     accuracy at a ~50x higher kinematic evaluation cost)
 !
-         call cora_tangent(xg,xg0,vl6,nope,r0,iul,Kshell,Dm,s,60)
-
+         call cora_tangenta(xg,xg0,vl6,nope,r0,iul,Kshell,Dm,
+     &        s,60)
       else
          Kshell = matmul(matmul(transpose(tmg),Kshell),(tmg))
          do i=1,ndof*nope

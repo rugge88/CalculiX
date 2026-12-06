@@ -456,18 +456,22 @@ Newton iterations).
 
 | deck | elems | incs | Newton iters | it/inc | wall [s] |
 |------|-------|------|--------------|--------|----------|
-| `us45nltwist1inc` | 48 | 1 | 3 | 3 | 0.20 |
-| `us45nltwist` | 48 | 12 | 24 | 2.0 | 1.43 |
-| `us45nllshape` | 40 | 12 | 48 | 4.0 | 2.25 |
-| `us45nlpostbuck` | 40 | 22 | 44 | 2.0 | 2.21 |
-| `us45nlrightangle` | 40 | 12 | 63 | 5.3 | 2.98 |
-| `us45nlringclose` | 40 | 22 | 59 | 2.7 | 2.82 |
-| `us45nlrollup` | 40 | 22 | 87 | 4.0 | 4.03 |
-| `us45nlringclose2pi` | 40 | 22 | 84 | 3.8 | 4.04 |
-| `us45nlannulus` | 72 | 13 | 127 | 9.8 | 10.43 |
-| `us45nlvlasov` | 400 | 8 | 29 | 3.6 | 13.24 |
-| `us45nleulerbuckle` | - | - | 0 (eigen) | - | 0.08 |
-| `us45nlplatebuckle` | - | - | 0 (eigen) | - | 0.18 |
+| `us45nltwist1inc` | 48 | 1 | 3 | 3 | 0.12 |
+| `us45nltwist` | 48 | 12 | 24 | 2.0 | 0.80 |
+| `us45nllshape` | 40 | 12 | 48 | 4.0 | 1.32 |
+| `us45nlpostbuck` | 40 | 22 | 44 | 2.0 | 1.32 |
+| `us45nlrightangle` | 40 | 12 | 63 | 5.3 | 1.65 |
+| `us45nlringclose` | 40 | 22 | 59 | 2.7 | 1.52 |
+| `us45nlrollup` | 40 | 22 | 87 | 4.0 | 2.24 |
+| `us45nlringclose2pi` | 40 | 22 | 84 | 3.8 | 2.14 |
+| `us45nlannulus` | 72 | 13 | 127 | 9.8 | 5.61 |
+| `us45nlvlasov` | 400 | 8 | 29 | 3.6 | 7.24 |
+| `us45nleulerbuckle` | - | - | 0 (eigen) | - | 0.07 |
+| `us45nlplatebuckle` | - | - | 0 (eigen) | - | 0.27 |
+
+(wall times with the analytic tangent `cora_tangenta`; the
+FD-tangent baseline measured 1.6-1.9x slower on every
+NLGEOM deck).
 
 **Are we at the state of the art?** Two separate questions:
 
@@ -481,35 +485,47 @@ Newton iterations).
    Madeo-Garcea-style formulations) report: 2-4 Newton
    iterations per increment with an exact tangent.
 
-2. **Per-iteration cost: not yet.** The consistent tangent is
-   still an element-level central FD of `cora_fint`: 2 x 24
-   dofs + 1 = ~49 kinematic evaluations per element per
-   assembly. With the analytic projector each evaluation is
-   cheap, so the total cost is competitive (0.1-13 s here,
-   vs 2-13 s for the equivalent S8R meshes with a fraction of
-   the elements - S8R needs ~4x more elements for the same
-   accuracy), but the FD tangent is still ~O(50) redundant
-   work per element per iteration, growing with the element
-   node count. The identified follow-up is the analytic
-   consistent tangent: `cora_projan` already returns the
-   projector and its rotation-block Jacobians, so the tangent
-   P^T K_loc P + dP^T/dq (K_loc uloc + fgeo) is derivable in
-   closed form (the ingredients are in
-   `doc/us45_cora_projector_derivation.py`; sympy can carry the
-   algebra, as done for the projector itself). That would
-   bring the per-iteration cost to the state of the art: one
-   frame + one projector + O(nn^2) algebra per element per
-   assembly, i.e. the same order as the residual itself.
+2. **Per-iteration cost: NOW ANALYTIC (state of the art).**
+   The consistent tangent is no longer an element-level FD:
+   `cora_tangenta` computes the exact linearization
+   K = P^T (K_loc + K_geo) P + H(a,b) with
+   H(a,b) = sum_c r_c d2uloc_c/dq_a dq_b, from the analytic
+   projector (one evaluation), the analytic local geometric
+   stiffness `cora_kgeoloc` (f_geo is quadratic in u_loc), the
+   triad second derivatives `cora_triadd` and the rotation
+   extraction second derivatives (chain rule on the SO(3)
+   Jacobians through `cora_djac`) - replacing ~49 kinematic
+   evaluations per element per assembly with closed-form
+   algebra. Derivation and verification:
+   `doc/us45_cora_tangent_derivation.py` / `.pdf`. Validated
+   against the FD reference `cora_tangent` (kept in the source)
+   to ~1e-9 relative over rotations up to 3.85 rad, in the
+   total and the updated-Lagrangian modes, on synthetic and on
+   real warped/rotated element states; the assembled tangent
+   is symmetric to machine precision by construction.
+   End-to-end wall-clock: all decks ~1.8x faster (annulus
+   10.4 -> 5.6 s, rollup 4.0 -> 2.2 s, ringclose2pi 4.0 ->
+   2.1 s, vlasov 13.2 -> 7.2 s); all 12 benchmarks converge
+   with final results identical to the previous references to
+   the printed 7 digits. A bug found by this validation is
+   worth remembering: the reference-geometry loop initially
+   used dg(2),dg(3) before assigning them - invisible on
+   axis-aligned unit-square elements (tm0 = I multiplies the
+   stale values by zero) but corrupting xloc on rotated
+   frames (the annulus); synthetic unit-square tests cannot
+   catch this class.
 
 3. **Buckling passes** cost a single eigenvalue factorization
    (0.08-0.18 s): `cora_kg` assembles the initial-stress
    matrix directly from the local stress state, no FD there.
 
-In short: accuracy and robustness are at the state of the art
-for a flat-shell corotational formulation; the remaining cost
-gap to the literature-best implementations is the FD element
-tangent (~49 residual evaluations per element per assembly),
-for which the analytic derivation path is already identified.
+In short: accuracy, robustness AND per-iteration cost are now
+at the state of the art for a flat-shell corotational
+formulation: conservative residual (quadratic Newton,
+2-4 iterations/increment), analytic consistent tangent
+(symmetric to machine precision, one projector + closed-form
+second derivatives per element per assembly), 1.8x faster
+end-to-end than the FD-tangent build.
 
 The matrix-form relative rotation (`qm = tm^T tm0`, the
 psi-free refactor of `cora_om` and of the projector's rotation
