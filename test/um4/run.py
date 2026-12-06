@@ -107,6 +107,14 @@ def tip_uz(frd, nid):
     raise RuntimeError(f"node {nid} not found")
 
 
+def tip_ud(frd, nid, d):
+    """Tip displacement along direction d = (dx, dy, dz)."""
+    for n, u in disp_block(frd):
+        if n == nid:
+            return u[0] * d[0] + u[1] * d[1] + u[2] * d[2]
+    raise RuntimeError(f"node {nid} not found")
+
+
 def max_abs_component(frd, comp):
     return max(abs(u[comp]) for _, u in disp_block(frd))
 
@@ -589,6 +597,18 @@ case("Thick pressurized cylinder mid u_r (UM7)",
      lambda w: cylthick_ur(w, "cylthick_press_um7.inp"),
      5.769e-04, "native C3D8 same mesh 5.769e-04 (planar elements: ANS = "
      "compatible)", 0.01)
+
+# Rotation invariance of the UM7 warped path: Cook N=16 rotated 30 deg
+# about the x axis (load rotated with it), so every element takes the
+# covariant local-frame path. Must equal the flat-path value exactly;
+# locks the 6x6 strain rotation T/Tinv in um7_bmat_ans.
+ROT30 = math.radians(30.0)
+case("Cook N=16 rot30 tip u.d (UM7, warped path)",
+     "cook_um7_rot30.inp",
+     lambda w: tip_ud(run_deck_cached(w, "cook_um7_rot30.inp"),
+                     cook_tip_node("cook_um7_rot30.inp"),
+                     (0.0, math.cos(ROT30), math.sin(ROT30))),
+     22.5174, "flat-path Cook UM7 22.5174 (rotation invariance)", 0.005)
 
 case("Uniaxial bar UM7: RFx at eps=6%",
      "tensplast_um7.inp",
