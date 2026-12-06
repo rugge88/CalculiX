@@ -50,3 +50,35 @@ faceted or genuinely curved surfaces (cylinders, arcs).
    2.5e-5, hardening/rotation effects) — not a clean limit-load check.
 4. Solid-shaft elastoplastic torsion (T_p = 4/3 T_y, Case/Chilver/Ross)
    as an additional closed-form reference — not yet implemented.
+
+## NLGEOM / co-rotational design matrix (2026-12-06 update)
+
+User elements receive reference coordinates `co` only; the current
+state arrives via `vold`/`iperturb`. What "NLGEOM no-op" meant per
+element:
+
+| | without UL state tracking | with UL state tracking |
+|---|---|---|
+| **2D corotational (US45)** | default path (no `lakonl(5:5)='U'`) | opt-in: 2nd `*USER SECTION` const >= 0.5 + `*DEPVAR 4`, nodal rotation quaternions in `xstate` (`e_c3d_us45.f`) |
+| **3D (UM6/UM7)** | UL pure `Xg = co+vold`, small strain on current config (fix `fab7963`) | **not yet implemented** — port of nodal rotations to 3D |
+| **UM4/UM5 shells** | NLGEOM unsupported: `e_c3d_um4.f:325` exits with error | not implemented |
+
+Classification of past issues: inverted `iperturb` guard = **bug**
+(fixed `fab7963`); deck `*STATIC` min>=initial forbidding cutback =
+**deck bug** (fixed `45aa01f`); tangent already at current state
+(`nonlingeo.c:2252` vold=v, `4392c70`); UM6 locking and plastic-on-
+curved stalls = **v1 design limits**; UM4/UM5 NLGEOM absence = **design
+gap** (US45 shows the route).
+
+## Next steps (proposal, element by element)
+
+1. **UM7 3D corotational WITH state tracking** (quaternions in
+   `xstate`, port of US45 mechanism) — completes the 2D/3D x
+   with/without matrix; then validate large rotation vs S8R NLGEOM /
+   elastica literature.
+2. **UM4/UM5 NLGEOM**: port US45 corotational onto the warped
+   covariant path (Simo & Armero 1992; Ko & Bathe 2018 3D-MITC8).
+3. **UM6**: NLGEOM validation on curved case; locking is design-limited.
+4. Missing benchmarks: elastoplastic solid shaft torsion
+   (T_p = 4/3 T_y, Case/Chilver/Ross); elastoplastic Lamé cylinder
+   (Hill 1950 / Nadai 1950) vs S8R; UM7 large-rotation bending.
