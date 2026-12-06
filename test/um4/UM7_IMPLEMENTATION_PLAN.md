@@ -142,3 +142,12 @@ corotational frame inside the element — template: branch
 `vibe/us45-nlgeom-corr` (PR #2, US45 corotational NLGEOM). Validation
 would need a large-displacement case (e.g. Cook with larger load or an
 inflated panel) where NLGEOM and linear results must differ.
+
+## M3 result (2026-12-06)
+
+Plastic suite run with locally built ccx: C1 uniaxial PASS (1.45455 exact),
+C7 cycle converges, regression green. Limitations found and documented in
+UM7_TEST_PLAN.md: plastic B2b on curved geometry stalls at ~22% load with
+the ANS membrane (UM6 converges); solid bending-plastic strip not
+applicable (same as UM6); membrane ANS currently mapped in global xy —
+curved shells need the warped-path frame (v2).
