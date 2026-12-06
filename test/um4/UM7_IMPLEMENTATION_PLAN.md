@@ -151,3 +151,24 @@ UM7_TEST_PLAN.md: plastic B2b on curved geometry stalls at ~22% load with
 the ANS membrane (UM6 converges); solid bending-plastic strip not
 applicable (same as UM6); membrane ANS currently mapped in global xy —
 curved shells need the warped-path frame (v2).
+
+## v2 warped status (2026-12-06)
+
+`um7_bmat_ans` now switches on the mid-surface quad normal: flat
+horizontal (|nrm_z|~1) uses the proven global mapping (Cook N=16 =
+22.5174 exact); warped/curved uses the covariant local-frame path
+(frame e1=g1/|g1|, e2=nrm x e1 at (xi,eta), Tm conversion from the
+duals at (xi,eta), full B rotated global<->local) following the um4w
+convention. Verified with local ccx: Cook 22.5174 PASS; elastic B2b
+64x16x8 u_r = 1.41e-3 vs S8 5.962e-3 -> still ~4x stiff on curved
+membrane.
+
+Literature (see UM7_ANS_EAS_LITERATURE.md): the correct curved-shell
+formulation is fully covariant in natural coordinates with the
+strain transformation to the local shell Cartesian frame via the dual
+basis at the evaluation point (Ko, Lee & Bathe 2016, Comput. Struct.
+169, Eqs. 13-19; Dvorkin & Bathe 1984). The 2017 follow-up (Ko, Lee &
+Bathe, "A new MITC4+ shell element", Comput. Struct. 182, 404-418)
+fixes the membrane tying positions in 3D for distorted curved meshes -
+likely the remaining gap on the cylinder. TODO v2: align the tying/
+conversion exactly with the 2017 paper and re-run B2b.
