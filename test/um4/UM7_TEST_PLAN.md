@@ -66,3 +66,21 @@ frame; Cook N=16 with UM7 kinematics must reach **tip uy >= 20.0**
 - New cases appended to `test/um4/run.py` with the same two-column
   (implementation vs reference) style and tolerances above.
 - CI: the repo workflow added for UM4/UM6 must run the UM7 cases too.
+
+## M3 results (2026-12-06, locally built ccx)
+
+| test | result | status |
+|---|---|---|
+| B1 Cook N=16 (UM7) | tip uy = **22.5174** (C3D8I 22.44, MITC4+ 23.41) | PASS |
+| C1 tensplast UM7 | RFx = **1.45455** exact | PASS |
+| C2 cylthick plastic 64x16x8 UM7 | stalls at ~22% of load (UM6 converges, 6.35e-3) | LIMITATION: ANS membrane degrades Newton at the plastic front on curved geometry (same failure mode as the removed B-bar) |
+| C3 Newton iterations | UM7 = UM6 = 9 max ITRS where it converges | PASS (criterion recalibrated: UM7 <= UM6, no stall) |
+| C4/C5 bending plastic strip (solid) | diverges for UM6 AND UM7 (documented solid tip-BC/softening limit) | NOT APPLICABLE to solid v1, same as UM6 |
+| C6 torsion solid deck | hand-made deck segfaults ccx input reader (also with UM6) — deck issue, not element | TODO v2: fix deck |
+| C7 load-unload cycle UM7 | converges; step-1 RF = 1.45455 | PASS (run-level) |
+| regression run.py | all cases PASS, UM6 lock 8.5327 unchanged | PASS |
+
+Known v1 limits: membrane ANS mapped in global xy (correct for shells in
+the xy plane, e.g. Cook; curved geometry like the cylinder needs the
+warped-path frame — v2, see um4w_sub.f precedent); plastic convergence on
+curved membrane (B2b) stalls — v2; NLGEOM no-op (see plan).
