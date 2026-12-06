@@ -1,0 +1,68 @@
+# Riepilogo S8R (elemento shell nativo ccx) sui 6 benchmark
+
+Tutti i risultati qui sotto sono sul **modello intero senza BC di simmetria**
+(metodologia in `README.md`): le prove a quarto/ottavo con simmetria sono
+artefatte (drilling libero via knots) e non vanno usate come riferimento.
+
+Build: preset `gnu-lp64`, gcc/gfortran 14 + OpenBLAS + ARPACK + SPOOLES 2.2
+(statico), see README.md "Ambiente di esecuzione".
+
+## Tabella riassuntiva
+
+| # | Benchmark | Quantità misurata | S8R ccx (intero) | Riferimento | Errore | Stato |
+|---|-----------|-------------------|------------------|-------------|--------|-------|
+| 01 | Scordelis-Lo roof (lineare) | w al centro, q=90 | **−0.3018** (24×24) | −0.3024 (MacNeal-Harder) | **0.2%** | ✅ |
+| 02 | Pinched hemisphere (NLGEOM) | \|u_A\| a P=2 | **0.0936–0.0941** (n=8/12/16) | 0.0924 (Belytschko/NAFEMS) | **1.3–1.9%** | ✅ |
+| 02 | (livello NAFEMS P=100) | u_A | −1.65 (n=16) | −5.90 (Abaqus S4R) | non raggiunto | ⚠️ no arc-length |
+| 03 | Hinged cylindrical shell (NLGEOM) | P a w=10.9 mm ≈ 3000 N; curva P–w fino a w=40 (34.7 kN) | convergente n=8/12/16 entro 0.5% | Sze et al. 2004 (Pmax=3000 N) | ✅ ramo pre-limite | ✅ |
+| 04 | Pinched cylinder + diaframmi (lineare) | uz al pinch, P=1 | **−1.785e−5** (360°, 16×32) | −1.8248e−5 (MacNeal-Harder) | **2.2%** | ✅ |
+| 05 | Curved cantilever (NLGEOM) | \|u\| tip a P=300/450/600 | 33.4 / 47.5 / 59.5 | 40.43 / 48.67 / 53.58 (NAFEMS 3DNLG-5) | 2–18%, invariante alla mesh | ⚠️ partizione 3D diversa |
+| 06 | Tubo a momento, collasso plastico | θ tip a M=2000 (elastico) | −0.0122 | −0.00102 (thin-wall) | ~12× soft | ❌ da rifare con C3D8R |
+
+## Dettaglio per benchmark
+
+### 01 — Scordelis-Lo (R=25, 2L=50, 80°, t=0.25, q=90)
+- Intero 24×24 S8R: **−0.3018** vs −0.3024 → 0.2%. Stesso risultato con `*DLOAD GRAV`.
+- Quarto con simmetria: plateau −0.41 (soft, artefatto BC). S3: −0.39 solo a n=192 (locking). C3D8R/S4R convergono lentamente. UM4 (MITC4+) su quarto: −0.41 (stesso artefatto).
+
+### 02 — Pinched hemisphere (R=10, foro 18°, t=0.04, E=6.825e7)
+- Intero, 4 carichi puntuali alternati, vincoli modi rigidi per simmetria/antisimmetria.
+- P=2: n=8 → 0.09359, n=12 → 0.09406, n=16 → 0.09415 (rif. 0.0924). Lineare P=1: −0.0468.
+- P=100 (NAFEMS): −1.65 vs −5.90 — load control senza arc-length non segue il ramo profondo.
+- S3: locking ~99% (inutilizzabile in flessione).
+
+### 03 — Hinged cylindrical shell (R=2540, 2L=508, θ=±0.1, h=12.7, E=3102.75)
+- Pannello intero, 4 bordi incernierati (dof 1–3), w prescritto al centro, P=RF3.
+- S8R n=16: w=2→726 N, 10→2747 N, 20→6511 N, 30→16167 N, 40→34668 N. P=3000 N a w≈10.9 mm.
+- n=8/12/16: |P| a w=40 = 34501/34674/34668 N (entro 0.5%). Curva monotona nel range.
+- S3: matrice singolare (meccanismo, no drilling su pannello intero).
+
+### 04 — Pinched cylinder (R=300, L=600, t=3, E=3e6, diaframmi)
+- Intero 360° S8R 16×32, P=1 al centro: **−1.785e−5** vs −1.8248e−5 → 2.2%.
+- Ottavo con simmetria: −5.8e−5 (~3× soft, artefatto). US45 sullo stesso ottavo: stesso plateau.
+
+### 05 — Curved cantilever (NAFEMS 3DNLG-5, R=100, b=10, t=1, E=1e7, ν=0)
+- Incastro totale a θ=0, carico −P in z distribuito al tip. Nessuna simmetria.
+- S8R 16×2 ≈ 32×4 (invariante): |u| = 33.37/47.47/59.56 a P=300/450/600 vs rif. 40.43/48.67/53.58.
+- Scostamento 2–18%: la geometria piana a corona + carico out-of-plane non riproduce la partizione 3D del riferimento; da rifare con geometria curva 3D se serve il match puntuale.
+- S3: lock (~3× rigido). S8R 8×1 diverge (1 elemento in larghezza insufficiente).
+
+### 06 — Tubo sotto momento (3DNLG-8 style, R=5, t=0.5, L=20, σ_y=250)
+- Incastro a x=0 (`NFIX, 1, 6`), momento come coppia di forze (dof 6 non funziona su nodi shell).
+- S8R elastico: θ = −0.0122 a M=2000 vs −0.00102 teorica → ~12× soft, invariante alla mesh.
+- Ipotesi: i dof rotazionali 4–6 dell'incastro non sono effettivi sui nodi shell di questa build.
+- Plastico: S8R diverge oltre M≈2000–4000 (NLGEOM+plasticità); S3 plastifica (cerniera).
+- **Da rifare con C3D8R solida** (incastro completo) per separare effetto elemento vs effetto vincolo.
+
+## Conclusione S8R
+S8R nativo di ccx **è affidabile sui gusci curvi in campo elastico e NLGEOM** quando
+si usa il modello intero: 01 (0.2%), 02 (1.9%), 03 (curva Sze), 04 (2.2%).
+Punti deboli noti: carichi puntuali su singolo nodo a grandi deformazioni (02 a P=100),
+S3 locka, incastri rotazionali su nodi shell da verificare (06).
+
+## Riproduzione
+```sh
+export LD_LIBRARY_PATH=/tmp/ccxdeps/usr/lib/x86_64-linux-gnu:/tmp/ccxdeps/usr/lib/x86_64-linux-gnu/openblas-pthread
+CCX=/path/to/CalculiX
+cd benchmarks/shells/NN_<nome> && CCX=$CCX python3 run.py
+```

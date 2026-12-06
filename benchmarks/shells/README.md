@@ -25,6 +25,12 @@ Ogni cartella `NN_<nome>/` contiene:
 | 05 | Curved cantilever, end load | NLGEOM | S8R/S3 | NAFEMS 3DNLG-5, 40.43 a P=300 | done (S8R ~10-18% off, mesh-invariante; S3 lock) |
 | 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R/S3 | NAFEMS 3DNLG-8, M_p=4σR²t | done (parziale: soft 12x, diverge in plastico) |
 
+## Riepilogo S8R
+Vedi `S8R_RIEPILOGO.md` per la tabella consolidata di S8R su tutti i benchmark
+(modello intero): 01 → 0.2%, 02 → 1.9%, 03 → curva Sze, 04 → 2.2%.
+UM6/UM7 (branch `vibe/um7-eas-4e9ef1`) testati sul modello intero di 01:
+non convergono al rif. (locking residuo su guscio curvo) — vedi SCHEDA 01.
+
 ## Finding principale (aggiornato)
 Gli elementi shell standard di ccx (S8R) **funzionano correttamente sui gusci curvi se il modello non usa piani di simmetria**: Scordelis-Lo intero −0.3018 (0.2%), cilindro pinched intero −1.785e−5 (2.2%), semisfera pinched intera 0.0941 a P=2 (1.9% vs rif. 0.0924), pannello cilindrico incernierato intero (P=3000 N a w≈10.9 mm, curva Sze). La softness osservata sui modelli a quarto/ottavo è un artefatto delle BC di simmetria su shell (rotazioni via knots non frenate), non del drilling DOF.
 

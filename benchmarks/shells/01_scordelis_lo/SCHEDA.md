@@ -19,7 +19,7 @@
 | S4R | −0.0220 | −0.0417 | −0.1595 | −0.4542 | — |
 | UM4 = MITC4+ (branch vibe/um7-eas-4e9ef1) | −0.3895 | −0.4026 | −0.4070 | −0.4088 | — |
 
-Nota su UM7 (8-node continuum-shell, branch um7 @4392c70, 2026-12-06 19:34): il commit `0de07fd` fixa il segfault senza *PLASTIC — ora UM7 gira ma su questo modello a quarto diverge con la mesh (−0.076/−0.177/−0.493/−1.183 a n=8/16/32/64; 1 elemento nello spessore non basta su guscio sottile curvo). La suite propria del branch (`test/um4/run.py`) passa tutti i casi anche su 4392c70. UM7 resta documentato ma escluso da run.py.
+Nota su UM6/UM7 (continuum-shell 8 nodi, branch `vibe/um7-eas-4e9ef1` @4392c70): il commit `0de07fd` fixa il segfault senza *PLASTIC e la suite propria del branch (`test/um4/run.py`) passa 49/49. **Rilanciati sul modello INTERO** (bcx um7-eas, w al bordo libero medio, rif. −0.3024): S8R n=24/n=48 = −0.3018/−0.3019 (0.2%); **UM6: −0.0836/−0.2314/−0.5784 a n=12/24/48; UM7 (membrana MITC4+): −0.0845/−0.2444/−0.6980** — gli elementi user non convergono al riferimento con la mesh (sottostimano a mesh coarse, superano a n=48): locking residuo su geometria curva a faccette (coerente con le note del branch: UM6 membrane-locks / shear-locks in flessione, UM7 eredita il limite). La divergenza sul quarto (−0.076…−1.183) era in parte artefatto delle BC di simmetria, ma il problema dell'elemento resta anche sul modello intero. UM6/UM7 documentati ma esclusi dai run standard.
 
 Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + campo DISP in formato VTK, leggibile da qualsiasi postprocessore).
 
