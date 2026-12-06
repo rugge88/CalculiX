@@ -275,3 +275,23 @@ in carrying a per-point history state:
   with only `-fcheck=bounds`; do not "fix" those (pre-existing
   upstream interface), compile only the files under test with
   -fcheck instead of the whole program.
+
+## 13. UM7 (continuum shell, MITC4+ assumed membrane)
+
+- **Element**: same 8-node hex as UM6 (24 dofs, 2x2 Gauss x 5 Simpson
+  layers, `*DEPVAR 7`, `*USER ELEMENT,TYPE=UM7,...`), but the membrane
+  rows (xx, yy, gxy) of the B-matrix are replaced by the MITC4+ assumed
+  membrane strain of the mid-surface quad (`um4_center`/`um4_tri_et`/
+  `um4_Bm`, u_quad(i) = 0.5*(u_i + u_{i+4})). Transverse shear and
+  thickness strain stay compatible. Purely kinematic: the UM6 layered
+  3D J2 flow update and exact tangent are reused (`um6_flow_eps`).
+- **Files**: `src/um7_sub.f` (um7_bmat_ans, um7_K, um7_fint),
+  `src/e_c3d_um7.f`, `src/resultsmech_um7.f`; dispatch in `e_c3d_u.f`,
+  `resultsmech_u.f`, `mastruct.c`, `frd.c`, `mafillsmcs.f`.
+- **Verified** (local ccx build): Cook N=16 tip uy = 22.5174 (UM6 locks
+  at 8.5327, C3D8I 22.44, MITC4+ 23.410); uniaxial plastic bar
+  RFx = 1.45455 exact; run.py suite green.
+- **v1 limits**: membrane ANS mapped in global xy (flat shells; warped
+  geometry needs the um4w covariant frame - v2); plastic convergence on
+  curved membrane (B2b) stalls with ANS (v2); NLGEOM no-op for user
+  elements (see UM7_IMPLEMENTATION_PLAN.md).

@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Toolchain (micromamba: gfortran, LAPACK, ARPACK)
+      - name: "Toolchain (micromamba: gfortran, LAPACK, ARPACK)"
         run: |
           mkdir -p $HOME/mm
           curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
@@ -21,7 +21,7 @@ jobs:
           ./bin/micromamba install -y -p $HOME/mm/env -c conda-forge lapack blas arpack
           echo "$HOME/mm/env/bin" >> $GITHUB_PATH
 
-      - name: SPOOLES 2.2
+      - name: "SPOOLES 2.2"
         run: |
           mkdir -p $HOME/deps && cd $HOME/deps
           curl -LO https://www.netlib.org/linalg/spooles/spooles.2.2.tgz
@@ -30,7 +30,7 @@ jobs:
           sed -i 's|OPTLEVEL = .*|OPTLEVEL = -O -w -std=gnu89|' Make.inc
           make -j4 lib
 
-      - name: Build CalculiX
+      - name: "Build CalculiX"
         run: |
           mkdir build && cd build
           cmake .. \
