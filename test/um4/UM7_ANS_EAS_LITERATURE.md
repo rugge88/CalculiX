@@ -104,3 +104,24 @@ the local shell frame, optionally plus a small EAS set**.
   8-node hex from truss idealization: the principled reference for UM7.
 - Ko, Lee & Bathe 2017 (Comput. Struct. 182, 404-418): improved 3D tying
   positions for distorted curved meshes.
+
+## 2026-12-06 update (Unical solid-shell NLGEOM: TL Green-Lagrange suffices for solids)
+
+- Liguori, Zucco, Madeo (2024), IJNME 125(24), "A mixed hexahedral
+  solid-shell FE with self-equilibrated isostatic assumed stresses for
+  geometrically nonlinear problems": **Total Lagrangian + Green-Lagrange
+  strain + 2nd Piola-Kirchhoff stress**, displacement-only (24 dof),
+  "eliminating the need for complex finite rotation treatments in large
+  displacement problems"; ANS cures trapezoidal locking, mixed/hybrid
+  stress cures thickness and shear locking.
+- Magisano, Liang, Garcea, Leonetti, Ruess (2018), "An 8-node
+  hybrid-stress solid-shell element for geometric nonlinear analysis of
+  elastic shells": same recipe — TL, Green-Lagrange, PK2, ANS+HS/EAS.
+- Garcea et al. use corotational only for flat *shell* elements
+  (MISS-4c) and Koiter post-buckling ROMs, not for 3D solids.
+
+Takeaway for UM7: for the 3D solid, **second-order (Green-Lagrange)
+strains in a TL framework are sufficient** — no corotational frame
+needed. This validates option B (TL Green-Lagrange) as the UM7 NLGEOM
+route; corotational remains relevant only for the 2D shell path
+(UM4/UM5/US45).
