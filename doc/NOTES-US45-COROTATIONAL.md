@@ -980,6 +980,61 @@ drilling dof, automatic increments, qau norm fix) is committed
   explosive residuals - the remaining open item of this section.
   `us45nlringclose2pi.dat.ref` is the committed reference.
 
+**Why TOTAL is the default, and when UL should be promoted.**
+
+Naming first: both modes are COROTATIONAL. The corotational
+frame, the projector, the conservative residual and the analytic
+tangent (`cora_projan`/`cora_fint`/`cora_tangenta`) are shared;
+the ONLY difference is how the nodal rotation state is carried:
+- TOTAL (default): the accumulated rotation vector in the dof
+  itself, interpreted through the exponential map at each
+  evaluation. Kinematically exact for accumulated |theta| < 2*pi.
+- UL (opt-in): the total rotation lives in a per-node unit
+  quaternion in `xstate`; the dof only carries the per-iteration
+  increment. Kinematically exact for ANY accumulated rotation
+  (the assembled tangent is regular everywhere).
+
+TOTAL is the default for three measured reasons:
+1. Robustness: UL has the only open bug of this work (the
+   ~4.6 rad relative-rotation stall under rotation control,
+   above), while TOTAL closes every committed benchmark
+   INCLUDING the rotation-controlled 2*pi ring. UL is
+   validated on one deck (roll-up), where it reproduces the
+   TOTAL reference - i.e. where it works, it adds nothing.
+   UL's only theoretical advantage is a load-controlled path
+   whose nodal rotation passes through 2*pi, a case UL cannot
+   even reach today because of the stall.
+2. Cost and moving parts: UL pays a quaternion composition
+   per node per residual evaluation and depends on the xstate
+   lifecycle (iterations, cutbacks, restart, threading);
+   TOTAL touches no persistent state at all.
+3. Reproducibility: all `*.dat.ref` are TOTAL; a different
+   default would invalidate every reference.
+
+**Combining UL with material nonlinearity (planned work).**
+Classically UL is the natural companion of plasticity (state
+tracked in the current configuration). In THIS implementation
+there is a concrete storage conflict: the quaternions are
+stored at `xstate(1:4, k, elem)` with k = 1..nope NODES, i.e.
+they occupy the first `nope` slots of the `mi(1)`-dimensioned
+per-element storage that a material model would use for its
+integration-point internal variables. A plastic US45 material
+would collide with the quaternions in UL mode (in TOTAL mode
+`xstate` is untouched and fully available). Therefore, before
+combining the two:
+- move the quaternions to a dedicated slot range at the END of
+  the per-element storage (offset = material slots, documented
+  and validated at run time);
+- fix the ~4.6 rad stall;
+- re-validate all benchmarks in UL and regenerate the
+  references if UL is then promoted to default.
+Until then: TOTAL + material nonlinearity is the supported
+combination; the corotational wrapper is already consistent
+with any state-dependent `kloc`/`fint` (the element only has
+to supply internal forces and the local tangent coherent with
+the CURRENT state - the geometric part is unchanged, which was
+the original design requirement).
+
 **Resolved diagnosis (FIXED): the 1/2-rate was an inconsistent
 tangent caused by the non-conservative residual at finite
 rotations.** The planned last check was performed: a
