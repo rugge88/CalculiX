@@ -60,8 +60,8 @@ jobs:
             "$GITHUB_WORKSPACE/build/CalculiX" $d > /dev/null 2>&1
             for ext in frd dat; do
               if [ -f $d.$ext.ref ]; then
-                grep -v "UTIME\|UCOMPILETIME" $d.$ext > /tmp/a
-                grep -v "UTIME\|UCOMPILETIME" $d.$ext.ref > /tmp/b
+                grep -v "UTIME\|UCOMPILETIME\|UDATE" $d.$ext > /tmp/a
+                grep -v "UTIME\|UCOMPILETIME\|UDATE" $d.$ext.ref > /tmp/b
                 diff -q /tmp/a /tmp/b || { echo "$d.$ext differs"; exit 1; }
               fi
             done
