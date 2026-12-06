@@ -103,12 +103,14 @@
       integer ipkon(*),inum(*),kon(*),mi(*),ne,nfield,nk,i,ndim,
      &  iorienloc,ielorien(mi(3),*),ielmat(mi(3),*),ielprop(*),iflag
 !
-      real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
+      real*8 val
+      real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),
+     &     prop(*),
      &  thicke(mi(3),*)
 !
 !     START OF THIS SUBROUTINE
 !
-      integer indexe,j,k,node
+      integer indexe,j,k,jjj,node,i0
 !
       if(iorienloc.ne.0) then
          write(*,*) '*ERROR in extrapolate_u1'
@@ -119,11 +121,36 @@
       endif
 !
       if(nfield.eq.6) then
+!
+!     the 12 integration points are layered through the
+!     thickness: ips 1-4 at the local +z fiber (ti = +1),
+!     ips 5-8 at the midplane (ti = 0), ips 9-12 at the
+!     local -z fiber (ti = -1); cf. resultsmech_us45
+!     (jjj = k + (ii-1)*4). iflag selects the surface:
+!     +1 = SPOS (local +z fiber), 0 = SMID (membrane),
+!     -1 = SNEG (local -z fiber). No in-plane extrapolation
+!     is performed: the 4 in-plane points of the selected
+!     layer contribute their average to the element nodes.
+!
+         if(iflag.eq.1) then
+            i0=0
+         elseif(iflag.eq.0) then
+            i0=4
+         elseif(iflag.eq.-1) then
+            i0=8
+         else
+            write(*,*) '*ERROR in extrapolateshell_us45: iflag'
+            call exit(201)
+         endif
          indexe=ipkon(i)
-         do j=1,2
+         do j=1,4
             node=kon(indexe+j)
             do k=1,nfield
-               yn(k,node)=yn(k,node)+yi(k,1,i)
+               val=0.d0
+               do jjj=1,4
+                  val=val+yi(k,i0+jjj,i)
+               enddo
+               yn(k,node)=yn(k,node)+val/dble(4)
              enddo
              inum(node)=inum(node)+1
          enddo

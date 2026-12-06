@@ -1146,3 +1146,47 @@ Earlier exclusions remain valid: line search (never active),
 stiffness reuse (ccx reassembles each iteration), drilling
 regularization, stale state, convergence-norm degeneracy,
 material data (the elconloc fix).
+
+## 7. Reading the results in a standard postprocessor (PrePoMax,
+cgx, ParaView/ccx2paraview)
+
+What a standard frd reader sees for a US45 model, and the deck
+cards that give the best experience:
+
+- **Topology**: US45 elements are written as frd element type 9
+  (4-node quadrilateral; US3 as type 7, triangle). Every viewer
+  that reads the ccx frd format renders the mesh surface
+  natively; no 3D expansion is involved.
+- **Displacements** (`*NODE FILE`, U): the DISP block carries 6
+  components = 3 translations + 3 rotations. The DEFORMED SHAPE
+  is correct from the translations alone (they are the
+  mid-surface motion; the rotations are independent dofs), so
+  the standard deformation plot of any viewer is right.
+- **Stresses** (`*EL FILE`): `S` gives the nodal stresses at
+  the LOCAL +z FIBER (extrapolated from the outer integration
+  layer). For shell-typical top/bottom/mid output request
+  `S, SNEG, SMID, SPOS`: SPOS = local +z fiber, SNEG = local
+  -z fiber, SMID = mid-plane (membrane) value; the blocks
+  appear in the frd as STRPOS/STRNEG/STRMID and any viewer
+  labels them as such. Pure-bending check on the roll-up:
+  STRPOS = +12000, STRNEG = -12000, STRMID = 0 (E*eps at the
+  outer fiber, zero membrane). Note the local +z direction
+  depends on the node numbering (right-handed frame of the
+  element); flip SPOS/SNEG mentally if the deck was numbered
+  the other way.
+- **Recommended output block**:
+      *NODE FILE
+      U
+      *EL FILE
+      S, SNEG, SMID, SPOS
+- **frd parsing caveat** (for scripts, not for viewers): the
+  frd is FIXED-WIDTH; negative values can abut the preceding
+  field without a separator (e.g. ` -1         1-2.40000E+02`),
+  so whitespace `split()` is wrong for result lines - use
+  fixed column offsets (id at [3:13], values at
+  [13+12i:25+12i]), as `doc/benchmarks/plot_benchmarks.py`
+  and standard viewers do.
+- **Viewers**: PrePoMax opens .frd directly; cgx shows the
+  blocks with `ds, S ...` / `STRESS` etc.; for ParaView convert
+  with ccx2paraview (the SNEG/SMID/SPOS blocks map to separate
+  point-data arrays).
