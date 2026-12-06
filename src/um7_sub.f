@@ -27,7 +27,7 @@
       real*8 Xq(4,3),gam(4),ET(3,12,4),EAB(3,12),bm(3,24)
       real*8 dNr(4),dNs(4),g1(3),g2(3),c(3),nrm(3)
       real*8 At(3,3),Bt(3,3),Ainv(3,3),det
-      real*8 E(3,3),T(6,6),Bl(6,24)
+      real*8 E(3,3),T(6,6),Tinv(6,6),Bl(6,24)
       real*8 ga1,ga2,gb1,gb2,Tm(3,3)
       real*8 e1v(3),e2v(3),e3v(3)
       real*8 e1,e2,e3
@@ -150,35 +150,48 @@
         enddo
       enddo
 !
-!     strain rotation global->local: eps_l = T eps_g (E columns are
-!     the local axes in global components)
+!     strain rotation global->local: eps_l = T eps_g with E(d,i)=e_i(d)
+!     (d-th global component of the i-th local axis); inverse rotation
+!     is T(Q^T), not T^T, because engineering shear components carry
+!     the factor 2 (T is not orthogonal in the standard metric)
       do i=1,3
         do j=1,3
-          if(i.eq.j) then
-            T(i,i)=E(1,i)*E(1,i)+E(2,i)*E(2,i)+E(3,i)*E(3,i)
-          else
-            T(i,j)=2.d0*(E(1,i)*E(1,j)+E(2,i)*E(2,j)+E(3,i)*E(3,j))
-          endif
+          T(i,j)=E(j,i)*E(j,i)
+          Tinv(i,j)=E(i,j)*E(i,j)
         enddo
+        T(i,4)=E(1,i)*E(2,i)
+        T(i,5)=E(2,i)*E(3,i)
+        T(i,6)=E(3,i)*E(1,i)
+        Tinv(i,4)=E(i,1)*E(i,2)
+        Tinv(i,5)=E(i,2)*E(i,3)
+        Tinv(i,6)=E(i,3)*E(i,1)
       enddo
-      T(4,1)=2.d0*E(1,1)*E(2,1)
-      T(4,2)=2.d0*E(1,2)*E(2,2)
-      T(4,3)=2.d0*E(1,3)*E(2,3)
-      T(4,4)=E(1,1)*E(2,2)+E(1,2)*E(2,1)
-      T(4,5)=E(1,2)*E(2,3)+E(1,3)*E(2,2)
-      T(4,6)=E(1,3)*E(2,1)+E(1,1)*E(2,3)
-      T(5,1)=2.d0*E(2,1)*E(3,1)
-      T(5,2)=2.d0*E(2,2)*E(3,2)
-      T(5,3)=2.d0*E(2,3)*E(3,3)
-      T(5,4)=E(2,1)*E(3,2)+E(2,2)*E(3,1)
-      T(5,5)=E(2,2)*E(3,3)+E(2,3)*E(3,2)
-      T(5,6)=E(2,3)*E(3,1)+E(2,1)*E(3,3)
-      T(6,1)=2.d0*E(3,1)*E(1,1)
-      T(6,2)=2.d0*E(3,2)*E(1,2)
-      T(6,3)=2.d0*E(3,3)*E(1,3)
-      T(6,4)=E(3,1)*E(1,2)+E(3,2)*E(1,1)
-      T(6,5)=E(3,2)*E(1,3)+E(3,3)*E(1,2)
-      T(6,6)=E(3,3)*E(1,1)+E(3,1)*E(1,3)
+      do j=1,3
+        T(4,j)=2.d0*E(j,1)*E(j,2)
+        T(5,j)=2.d0*E(j,2)*E(j,3)
+        T(6,j)=2.d0*E(j,3)*E(j,1)
+        Tinv(4,j)=2.d0*E(1,j)*E(2,j)
+        Tinv(5,j)=2.d0*E(2,j)*E(3,j)
+        Tinv(6,j)=2.d0*E(3,j)*E(1,j)
+      enddo
+      T(4,4)=E(1,1)*E(2,2)+E(2,1)*E(1,2)
+      T(4,5)=E(2,1)*E(3,2)+E(3,1)*E(2,2)
+      T(4,6)=E(3,1)*E(1,2)+E(1,1)*E(3,2)
+      T(5,4)=E(1,2)*E(2,3)+E(2,2)*E(1,3)
+      T(5,5)=E(2,2)*E(3,3)+E(3,2)*E(2,3)
+      T(5,6)=E(3,2)*E(1,3)+E(1,2)*E(3,3)
+      T(6,4)=E(1,3)*E(2,1)+E(2,3)*E(1,1)
+      T(6,5)=E(2,3)*E(3,1)+E(3,3)*E(2,1)
+      T(6,6)=E(3,3)*E(1,1)+E(1,3)*E(3,1)
+      Tinv(4,4)=E(1,1)*E(2,2)+E(1,2)*E(2,1)
+      Tinv(4,5)=E(1,2)*E(2,3)+E(1,3)*E(2,2)
+      Tinv(4,6)=E(1,3)*E(2,1)+E(1,1)*E(2,3)
+      Tinv(5,4)=E(2,1)*E(3,2)+E(2,2)*E(3,1)
+      Tinv(5,5)=E(2,2)*E(3,3)+E(2,3)*E(3,2)
+      Tinv(5,6)=E(2,3)*E(3,1)+E(2,1)*E(3,3)
+      Tinv(6,4)=E(3,1)*E(1,2)+E(3,2)*E(1,1)
+      Tinv(6,5)=E(3,2)*E(1,3)+E(3,3)*E(1,2)
+      Tinv(6,6)=E(3,3)*E(1,1)+E(3,1)*E(1,3)
 !
 !     compatible B in local axes
       do i=1,6
@@ -212,12 +225,12 @@
         enddo
       enddo
 !
-!     back to global axes: B = T^T Bl
+!     back to global axes: B = Tinv Bl (Tinv = T(Q^T) = T^-1)
       do i=1,6
         do n=1,24
           Bv(n)=0.d0
           do ia=1,6
-            Bv(n)=Bv(n)+T(ia,i)*Bl(ia,n)
+            Bv(n)=Bv(n)+Tinv(i,ia)*Bl(ia,n)
           enddo
           B(i,n)=Bv(n)
         enddo
