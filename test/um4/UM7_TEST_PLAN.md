@@ -110,3 +110,19 @@ UM7 responds to NLGEOM with the same sign and magnitude of the geometric
 effect as native C3D8 (slight stiffening), while keeping its locking-free
 level (UM7 ~25% larger deflection than locking C3D8/UM6). New regression
 cases in `run.py` lock all four values; full suite: 44/44 PASS.
+
+## M5 S8R elastoplastic references (2026-12-06, locally built ccx)
+
+New native-S8R reference decks (`tensplast_s8r`, `bendpl_s8r_n32x4`,
+`cyltors_plast_s8r_n16x32`) locked in `run.py`:
+
+| test | S8R reference | comparison | status |
+|---|---|---|---|
+| Tension eps=6% | SXX = **14.5449** uniform | UM7 bar 14.5455 (closed form) — 4 digits agreement | PASS |
+| Bending strip L/t=100, tip -0.7 (plastic) | mid uz = **-0.21715** | S8/S8R same deck family; UM7/UM6 solid stall (C4/C5 limit) | ref locked |
+| Torsion tube R=1 t=0.01, T=0.5 (>T_y=0.363) | tip twist = **0.14829** | elastic analytic 0.0207 (S8R elastic 0.02604) — plastic softening captured | ref locked |
+
+UM7 vs S8R in the elastic regime: torsion T=0.5 gives twist 0.04357 (UM7
+solid 16x32x1) vs 0.02604 (S8R) vs 0.02069 analytic — same order, solid
+mesh is coarser through-thickness. UM7 plastic torsion/bending converge
+up to the yield front then stall — same documented v1 limitation as C2.

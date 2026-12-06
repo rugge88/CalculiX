@@ -701,6 +701,65 @@ case("Cantilever NLGEOM tip uz (C3D8)", "cant_nlgeom_c3d8.inp",
      -1.71254, "C3D8 linear -1.79500 (native NLGEOM reference)", 0.02)
 
 
+# ---- S8R elastoplastic references (M5) ----
+# Tension: single S8R element strip pulled to eps=6%; SXX must match the
+# 3D J2 closed form locked by the UM7 bar case (14.5455).
+def s8r_nodal_sxx(w, deck="tensplast_s8r.inp"):
+    frd = run_deck_cached(w, deck)
+    blk = frd_block_last(frd, "STRESS", 6)
+    vals = [v[0] for _, v in blk]
+    if max(vals) - min(vals) > 1e-6:
+        raise RuntimeError("SXX not uniform")
+    return sum(vals) / len(vals)
+
+
+case("Uniaxial S8R: SXX at eps=6%", "tensplast_s8r.inp",
+     lambda w: s8r_nodal_sxx(w),
+     14.5455, "3D J2 flow theory; UM7 bar 14.5455", 0.01)
+
+# Plastic bending of the thin strip (L/t=100, tip disp -0.7, just past
+# the elastic limit ~0.667): native S8R reference value. UM7/UM6 solid
+# stall here (documented C4/C5 limit), so this locks the S8R reference.
+case("Plastic bending thin: S8R mid-span uz",
+     "bendpl_s8r_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_s8r_n32x4.inp", 0.5, True),
+     -0.21715, "native S8R elastoplastic (same deck as bendpl_s8)", 0.02)
+
+# Plastic torsion of a thin tube (R=1, t=0.01, T=0.5 > T_y=0.363):
+# S8R reference twist; elastic analytic TL/(GJ) = 0.0207 shows the
+# plastic softening. UM7 solid stalls at the yield front (documented).
+def cyl_tors_twist_dat(w, deck):
+    run_deck_cached(w, deck)
+    dat = os.path.join(w, os.path.splitext(deck)[0] + ".dat")
+    txt = open(dat).read()
+    blocks = re.split(r" displacements \(vx,vy,vz\) for set TIP", txt)[1:]
+    vals = {}
+    for line in blocks[-1].splitlines():
+        p = line.split()
+        if len(p) == 4:
+            try:
+                vals[int(p[0])] = [float(x) for x in p[1:4]]
+            except ValueError:
+                pass
+    coords = deck_nodes(deck)
+    tot, cnt = 0.0, 0
+    for n, u in vals.items():
+        if n in coords:
+            x, y, _ = coords[n]
+            r = math.hypot(x, y)
+            tot += (-y * u[0] + x * u[1]) / r / r
+            cnt += 1
+    if cnt < 16:
+        raise RuntimeError("tip ring nodes not found")
+    return tot / cnt
+
+
+case("Plastic torsion tube (S8R) tip twist T=0.5",
+     "cyltors_plast_s8r_n16x32.inp",
+     lambda w: cyl_tors_twist_dat(w, "cyltors_plast_s8r_n16x32.inp"),
+     0.14829, "native S8R elastoplastic (elastic analytic 0.0207)", 0.02)
+
+
 
 def main():
     failed = 0
