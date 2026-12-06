@@ -105,22 +105,45 @@
       real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
      &  vold(0:mi(2),*),thicke(mi(3),*)
 !
-      integer indexe,j,k,jjj,node,nip
-      real*8 val
-!     
-      indexe=ipkon(i)
-      nip=4
-      do j=1,4
-        node=kon(indexe+j)
-        do k=1,nfield
-          val=0.d0
-          do jjj=1,nip
-            val=val+yi(k,jjj,i)
+      integer indexe,j,k,node
+!
+      real*8 coef(4,4),vk,vmin,vmax,dd
+!
+!     bilinear extrapolation of the 2x2 mid-thickness Gauss point
+!     values (integration points 5..8 of the 3x4 scheme) to the 4
+!     corner nodes: x_i = sum_k coef(i,k) v_k, followed by a
+!     limitation of the extrapolated value to the Gauss point range
+!
+      data coef/
+     &     0.1339745962155613d0,-0.5d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     -0.5d0,0.1339745962155613d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     0.1339745962155613d0,-0.5d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     -0.5d0,0.1339745962155613d0/
+!
+      if(nfield.le.ndim) then
+        indexe=ipkon(i)
+        do j=1,4
+          node=kon(indexe+j)
+          do k=1,nfield
+            vmin=min(yi(k,5,i),yi(k,6,i),yi(k,7,i),yi(k,8,i))
+            vmax=max(yi(k,5,i),yi(k,6,i),yi(k,7,i),yi(k,8,i))
+            dd=coef(j,1)*yi(k,5,i)+coef(j,2)*yi(k,6,i)
+     &           +coef(j,3)*yi(k,7,i)+coef(j,4)*yi(k,8,i)
+            vk=min(max(dd,vmin),vmax)
+            yn(k,node)=yn(k,node)+vk
           enddo
-          yn(k,node)=yn(k,node)+val/dble(nip)
+          inum(node)=inum(node)+1
         enddo
-        inum(node)=inum(node)+1
-      enddo
+      else
+        write(*,*) '*ERROR in extrapolate_us45'
+        write(*,*) '       extrapolation only coded for fields'
+        write(*,*) '       with 6 entries'
+        call exit(201)
+      endif
 !
       return
       end

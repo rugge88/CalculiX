@@ -103,14 +103,32 @@
       integer ipkon(*),inum(*),kon(*),mi(*),ne,nfield,nk,i,ndim,
      &  iorienloc,ielorien(mi(3),*),ielmat(mi(3),*),ielprop(*),iflag
 !
-      real*8 val
-      real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),
-     &     prop(*),
+      real*8 yi(ndim,mi(1),*),yn(nfield,*),orab(7,*),co(3,*),prop(*),
      &  thicke(mi(3),*)
 !
 !     START OF THIS SUBROUTINE
 !
-      integer indexe,j,k,jjj,node,i0
+      integer indexe,j,k,node
+!
+      integer ibase
+!
+      real*8 coef(4,4),vk,vmin,vmax,dd
+!
+!     bilinear extrapolation of the 2x2 Gauss point values of the
+!     requested thickness level to the 4 corner nodes; the 12
+!     integration points are ordered jjj = k + (ii-1)*4 with the
+!     thickness levels ii=1 (top, t=+1), ii=2 (mid), ii=3 (bottom)
+!
+      data coef/
+     &     0.1339745962155613d0,-0.5d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     -0.5d0,0.1339745962155613d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     1.8660254037844386d0,-0.5d0,
+     &     0.1339745962155613d0,-0.5d0,
+     &     -0.5d0,1.8660254037844386d0,
+     &     -0.5d0,0.1339745962155613d0/
+!
 !
       if(iorienloc.ne.0) then
          write(*,*) '*ERROR in extrapolate_u1'
@@ -120,45 +138,34 @@
          call exit(201)
       endif
 !
-      if(nfield.eq.6) then
-!
-!     the 12 integration points are layered through the
-!     thickness: ips 1-4 at the local +z fiber (ti = +1),
-!     ips 5-8 at the midplane (ti = 0), ips 9-12 at the
-!     local -z fiber (ti = -1); cf. resultsmech_us45
-!     (jjj = k + (ii-1)*4). iflag selects the surface:
-!     +1 = SPOS (local +z fiber), 0 = SMID (membrane),
-!     -1 = SNEG (local -z fiber). No in-plane extrapolation
-!     is performed: the 4 in-plane points of the selected
-!     layer contribute their average to the element nodes.
-!
+      if(nfield.eq.6.and.ndim.eq.6) then
          if(iflag.eq.1) then
-            i0=0
+            ibase=1
          elseif(iflag.eq.0) then
-            i0=4
-         elseif(iflag.eq.-1) then
-            i0=8
+            ibase=5
          else
-            write(*,*) '*ERROR in extrapolateshell_us45: iflag'
-            call exit(201)
+            ibase=9
          endif
          indexe=ipkon(i)
          do j=1,4
             node=kon(indexe+j)
             do k=1,nfield
-               val=0.d0
-               do jjj=1,4
-                  val=val+yi(k,i0+jjj,i)
-               enddo
-               yn(k,node)=yn(k,node)+val/dble(4)
-             enddo
-             inum(node)=inum(node)+1
+               vmin=min(yi(k,ibase+1,i),yi(k,ibase+2,i),
+     &              yi(k,ibase+3,i),yi(k,ibase+4,i))
+               vmax=max(yi(k,ibase+1,i),yi(k,ibase+2,i),
+     &              yi(k,ibase+3,i),yi(k,ibase+4,i))
+               dd=coef(j,1)*yi(k,ibase+1,i)+coef(j,2)
+     &              *yi(k,ibase+2,i)+coef(j,3)*yi(k,ibase+3,i)
+     &              +coef(j,4)*yi(k,ibase+4,i)
+               vk=min(max(dd,vmin),vmax)
+               yn(k,node)=yn(k,node)+vk
+            enddo
+            inum(node)=inum(node)+1
          enddo
       else
-         write(*,*) '*ERROR in extrapolate_u1'
-         write(*,*) '       extropolation for element of type u1'
-         write(*,*) '       is only coded for fields with 6'
-         write(*,*) '       entries'
+         write(*,*) '*ERROR in extrapolateshell_us45'
+         write(*,*) '       extrapolation only coded for fields'
+         write(*,*) '       with 6 entries'
          call exit(201)
       endif
 !
