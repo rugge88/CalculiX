@@ -45,7 +45,17 @@ def build(n, eltype, w):
     for i in range(nx + 1):
         for j in range(nt + 1):
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((cn(i, j),) + xyz(i, j)))
-    if eltype in ("S8", "S8R"):  # nodi midside solo per elementi a 8 nodi
+    hexmode = eltype in ("UM6", "UM7")
+    quad4 = False
+    if hexmode:  # strato esterno a R+h/2 per continuum-shell UM6/UM7
+        base = (nx + 1) * (nt + 1)
+        for i in range(nx + 1):
+            for j in range(nt + 1):
+                x = -L + 2.0 * L * i / nx
+                th = -TH + 2.0 * TH * j / nt
+                r = R + H / 2.0
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (base + cn(i, j), x, r * math.sin(th), r * math.cos(th)))
+    if eltype in ("S8", "S8R") and not hexmode:  # nodi midside solo per elementi a 8 nodi
         for i in range(nx):
             for j in range(nt + 1):
                 x = -L + 2.0 * L * (i + 0.5) / nx
@@ -56,7 +66,17 @@ def build(n, eltype, w):
                 x = -L + 2.0 * L * i / nx
                 th = -TH + 2.0 * TH * (j + 0.5) / nt
                 lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(th), R * math.cos(th)))
-    if eltype in ("S8", "S8R"):
+    if hexmode:
+        base = (nx + 1) * (nt + 1)
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
+        eid = 0
+        for i in range(nx):
+            for j in range(nt):
+                eid += 1
+                lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1),
+                    base + cn(i, j), base + cn(i + 1, j), base + cn(i + 1, j + 1), base + cn(i, j + 1)))
+    elif eltype in ("S8", "S8R"):
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(nx):
@@ -83,15 +103,22 @@ def build(n, eltype, w):
             ch = ids[k:k + 16]
             lines.append(", ".join(str(x) for x in ch) + ("," if k + 16 < len(ids) else ""))
 
-    nset("NXL", [cn(0, j) for j in range(nt + 1)])     # bordo x=-L incernierato
-    nset("NXR", [cn(nx, j) for j in range(nt + 1)])    # bordo x=+L incernierato
-    nset("NT0", [cn(i, 0) for i in range(nx + 1)])     # bordo theta=-0.1 incernierato
-    nset("NTH", [cn(i, nt) for i in range(nx + 1)])    # bordo theta=+0.1 incernierato
+    base = (nx + 1) * (nt + 1) if hexmode else 0
+    def both(nid):
+        return [nid, base + nid] if hexmode else [nid]
+    nset("NXL", [n for j in range(nt + 1) for n in both(cn(0, j))])     # bordo x=-L incernierato
+    nset("NXR", [n for j in range(nt + 1) for n in both(cn(nx, j))])    # bordo x=+L incernierato
+    nset("NT0", [n for i in range(nx + 1) for n in both(cn(i, 0))])     # bordo theta=-0.1 incernierato
+    nset("NTH", [n for i in range(nx + 1) for n in both(cn(i, nt))])    # bordo theta=+0.1 incernierato
     nc = cn(nx // 2, nt // 2)  # nodo centrale (0,0)
-    nset("NC", [nc])
+    nset("NC", both(nc))
+    lines += ["*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
+    if hexmode:
+        lines += ["*USER ELEMENT, TYPE=%s, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20" % eltype,
+                  "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % H]
+    else:
+        lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % H]
     lines += [
-        "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
-        "*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % H,
         "*BOUNDARY", "NXL, 1, 3", "NXR, 1, 3", "NT0, 1, 3", "NTH, 1, 3",
         "*STEP, NLGEOM", "*STATIC", "0.1, 1.0, 1.0E-6, 1.0",
         "*BOUNDARY", "NC, 3, 3, %14.8E" % (-w),
@@ -105,7 +132,7 @@ def build(n, eltype, w):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S3"])
+    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S3", "UM6", "UM7"])
     ap.add_argument("--w", type=float, required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()

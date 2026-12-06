@@ -23,6 +23,10 @@
 
 Artifacts: `data/curve.csv`, `img/curve.png`, `out/*.vtk`, `out/*/…inp/.dat/.frd`.
 
+## UM7 NLGEOM (branch `vibe/um7-eas-4e9ef1` @a3568bb, TL Green-Lagrange + PK2)
+- Pannello intero a mesh esaedrica: **nessuna singolarità**, curva P–w tracciata fino a w=40 mm.
+- Valori vs S8R n=16: w=2 → 301 vs 726 N; w=10 → 2467 vs 2747 N; w=20 → 8339 vs 6511 N; w=40 → 39641 vs 34668 N. Con il rifinimento UM7 converge verso la curva S8R/Sze (w=40: 121160/60019/39641 N a n=8/12/16) — **UM7 NLGEOM funziona su geometria singolarmente curva**, più lento di S8R. Su 02 (doppiamente curva + carichi puntuali) resta singolare.
+
 ## Note
 - `NLGEOM` in questa build va su `*STEP` (non su `*STATIC`): con `*STATIC,NLGEOM` la risposta resta lineare. Verificato contro `test/beamabqnl.inp`.
 - I parametri numerici di `*STATIC` (tinc, tper, tmin, tmax) vanno sulla riga successiva alla keyword, non sulla stessa riga.
