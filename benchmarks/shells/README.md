@@ -18,10 +18,10 @@ Ogni cartella `NN_<nome>/` contiene:
 
 | # | Benchmark | Tipo | Elemento ccx | Riferimento letterario | Stato |
 |---|-----------|------|--------------|------------------------|-------|
-| 01 | Scordelis-Lo roof | lineare | S8/S8R/S3 | MacNeal & Harder 1985, w = -0.3024 | done: modello intero S8R = -0.3018 (0.2%); quarto con simmetrie soft per BC knots |
+| 01 | Scordelis-Lo roof | lineare | S8/S8R/S3 | MacNeal & Harder 1985, w = -0.3024 | done: intero S8R = -0.3018 (0.2%), US45 = -0.3012 (0.4%); quarto con simmetrie soft per BC knots |
 | 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | Belytschko/NAFEMS 3DNLG-9, 0.0924 a P=2 | done: modello intero S8R = 0.0941 a P=2 (1.9%); S3 locking ~99% |
 | 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R | Sze, Liu & Lo 2004, Pmax=3000 N | done: pannello intero S8R, P=3000 N a w≈10.9 mm; S3 matrice singolare |
-| 04 | Pinched cylinder (diaframmi) | lineare | S8R/S8/S3 | MacNeal-Harder, -1.8248e-5 | done: intero S8R = -1.785e-5 (2.2%); ottavo con simmetrie soft |
+| 04 | Pinched cylinder (diaframmi) | lineare | S8R/S8/S3 | MacNeal-Harder, -1.8248e-5 | done: intero S8R = -1.8227e-5 a 24x48 (0.12%); US45 intero non converge (lock); ottavo soft |
 | 05 | Curved cantilever, end load | NLGEOM | S8R/S3 | NAFEMS 3DNLG-5, 40.43 a P=300 | done (S8R ~10-18% off, mesh-invariante; S3 lock) |
 | 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R/S3 | NAFEMS 3DNLG-8, M_p=4σR²t | done (parziale: soft 12x, diverge in plastico) |
 

@@ -29,8 +29,8 @@ Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + ca
 - Conseguenza: il "drilling soft" attribuito agli elementi era in realtà artefatto delle BC di simmetria. Stesso fenomeno sul caso 04 (cilindro intero: −1.785e−5 vs rif −1.8248e−5, 2.2% ✅; ottavo con simmetrie: −5.8e−5).
 - **S3** converge lentamente e in modo non monotono verso valori più alti del riferimento (−0.385 a n=192); resta lo scostamento maggiore a mesh fini.
 - Verifica di consistenza fatta: carico totale = q·A, modello semi-intero senza simmetria in x dà −0.4019 (coerente col quarto); modo rigido in z eliminato con uy=uz=0 ai diaframmi.
-- Variante **US45** (user shell corotazionale, ora in master) e **C3D8R** (solid-shell, 1 elemento nello spessore): US45 resta sullo stesso plateau (−0.41, 36% soft); C3D8R lock-a e non converge. Neppure questi raggiungono −0.3024.
-- Conclusione: con gli elementi shell/solid-shell di ccx **non si raggiunge −0.3024**; la causa è il drilling DOF su geometria curva, non la mesh né i carichi. Nota: in ccx S4/S8/S8R sono espansi in solidi (C3D8I/C3D8R) con rotazioni via knots/MPC (voir doc/NOTES-US45-COROTATIONAL.md), da cui la rigidezza di drilling debole.
+- Variante **US45 sul modello INTERO** (user shell corotazionale con 6 gdl reali per nodo, in master): **converge al riferimento** — −0.2683/−0.2941/−0.2994/−0.3012 a n=8/16/24/32 (0.40% a n=32) ✅. Il plateau soft −0.41 era solo l'artefatto delle BC di simmetria (gli user element non sono espansi in solidi, quindi non soffrono il drilling via knots). C3D8R (1 strato) lock-a e non converge.
+- Conclusione aggiornata: su modello intero S8R e US45 raggiungono −0.3024 entro 0.2–0.4%; gli shell ccx S4/S8/S8R sono espansi in solidi con rotazioni via knots/MPC (doc/NOTES-US45-COROTATIONAL.md).
 
 ## Letteratura sul drilling DOF (contesto del finding)
 - ARUP/LS-DYNA technical note 2013: gli shell standard non hanno rigidezza nel drilling DOF; su topologie curve la rotazione crea flessione negli elementi vicini, su quelle piane resta un modo singolare (si penalizza con DRCM). Stessa firma del nostro plateau.
