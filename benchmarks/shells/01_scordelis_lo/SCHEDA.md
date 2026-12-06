@@ -26,6 +26,12 @@ Artifacts: `data/convergence.csv`, `img/convergence.png`, `out/*.vtk` (mesh + ca
 - Variante **US45** (user shell corotazionale, ora in master) e **C3D8R** (solid-shell, 1 elemento nello spessore): US45 resta sullo stesso plateau (−0.41, 36% soft); C3D8R lock-a e non converge. Neppure questi raggiungono −0.3024.
 - Conclusione: con gli elementi shell/solid-shell di ccx **non si raggiunge −0.3024**; la causa è il drilling DOF su geometria curva, non la mesh né i carichi. Nota: in ccx S4/S8/S8R sono espansi in solidi (C3D8I/C3D8R) con rotazioni via knots/MPC (voir doc/NOTES-US45-COROTATIONAL.md), da cui la rigidezza di drilling debole.
 
+## Letteratura sul drilling DOF (contesto del finding)
+- ARUP/LS-DYNA technical note 2013: gli shell standard non hanno rigidezza nel drilling DOF; su topologie curve la rotazione crea flessione negli elementi vicini, su quelle piane resta un modo singolare (si penalizza con DRCM). Stessa firma del nostro plateau.
+- hao94588/scordelis-lo (README pubblico): senza irrigidimento drilling il tetto dà 0.46–0.50 invece di 0.3024, senza convergenza al rifinimento.
+- Hughes & Brezzi, *On drilling degrees of freedom* (1989); review membrane element con drilling DOF (rigidezza fittizia/penalty, Allman). NASA CR-192816 valida un elemento hybrid con drilling DOF proprio sullo Scordelis-Lo.
+- Gli elementi degenerati/continuo genuinamente curvi (Ahmad et al. 1970) non hanno drilling DOF indipendente (rotazioni dai gradienti nello spessore): per questo MITC4+ e Abaqus S4R/S8R danno −0.302/−0.3020. In ccx S4/S8/S8R sono espansi in solidi con rotazioni via knots/MPC (doc/NOTES-US45-COROTATIONAL.md), da cui l'accoppiamento debole del drilling.
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py

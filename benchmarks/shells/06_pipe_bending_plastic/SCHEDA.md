@@ -23,6 +23,8 @@
 
 Artifacts: `data/curve.csv`, `img/curve.png`, `out/*.vtk`.
 
+Nota: la softness 12x in campo elastico sul tubo (geometria curva) è la stessa firma del drilling DOF documentata in SCHEDA 01 (letteratura inclusa).
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py

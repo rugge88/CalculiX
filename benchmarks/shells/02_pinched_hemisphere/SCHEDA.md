@@ -19,6 +19,8 @@
 
 Artifacts: `data/curves.csv`, `img/curve.png`, `out/*.vtk`.
 
+Nota: S8R/S8 non utilizzabili con carichi puntuali su singolo nodo (spostamento lineare in P, ~-0.1*P): vedere sezione letteratura drilling in SCHEDA 01.
+
 ## Analisi
 - **S3 n=16**: |ux_A| = 0.1025 a P=100, ~11% sopra il riferimento 0.0924 — buon accordo considerando la singolarità del carico puntuale sul singolo nodo.
 - **Sensibilità al punto A**: a n=32 il carico puntuale domina (ux_A = −0.29 a P=100) → il valore al punto A non converge al rifinimento; da valutare preferibilmente la curva intera o il punto B.

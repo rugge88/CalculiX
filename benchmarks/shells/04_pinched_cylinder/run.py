@@ -20,7 +20,7 @@ DATA = os.path.join(HERE, "data")
 IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 MESHES = (8, 16, 32, 64)
-ELTYPES = ("S8R", "S8", "S3")
+ELTYPES = ("S8R", "S8", "S3", "US45")
 W_REF = -1.8248e-5
 
 
