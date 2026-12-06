@@ -23,8 +23,9 @@ DATA = os.path.join(HERE, "data")
 IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
 W_REF = -0.3024
-MESHES = (8, 16, 32, 64)
-ELTYPES = ("S8R", "S3", "US45", "S4R", "UM4")
+MESHES = (8, 16, 24, 32)
+ELTYPES = ("S8R", "S8", "S3")
+MODE = "full"  # modello intero: no piani di simmetria su shell ccx
 
 
 def gen_decks():
@@ -43,9 +44,10 @@ def main():
     os.makedirs(DATA, exist_ok=True)
     os.makedirs(IMG, exist_ok=True)
     outnodes = {}
+    os.makedirs(DECKS, exist_ok=True)
     for el in ELTYPES:
         for n in MESHES:
-            txt, outnodes[(el, n)] = gen.build(n, el)
+            txt, outnodes[(el, n)] = gen.build(n, el, MODE)
             with open(os.path.join(DECKS, "scordelis_%s_n%d.inp" % (el, n)), "w") as f:
                 f.write(txt)
     rows = []

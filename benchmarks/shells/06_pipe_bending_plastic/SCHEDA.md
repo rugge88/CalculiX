@@ -18,7 +18,8 @@
 
 ## Analisi della softness (condivisa con i casi 01/04)
 - Piastra piana S8R: w = −1967 vs −2000 teorica (1.6%) → ccx corretto su geometria piana.
-- Gusci curvi (01: −0.41 vs −0.3024; 04: −5.8e−5 vs −1.82e−5; 06: 12× in campo elastico): **sistematicamente troppo morbidi, invariante al rifinimento** → firma del grado di libertà di drilling a rigidezza nulla su geometria curva (stesso fenomeno documentato per LS-DYNA senza DRCPSID: 0.46–0.50 su Scordelis-Lo). Gli elementi standard ccx (S3/S6/S8/S8R) condividono la formulazione degenerata senza rigidezza di drilling.
+- Gusci curvi con modelli a simmetria (01 quarto: −0.41 vs −0.3024; 04 ottavo: −5.8e−5 vs −1.82e−5): softness da BC di simmetria su shell (vedi README, punto 1) — sul modello intero S8R i benchmark 01/02/04 tornano a confermare i riferimenti entro 0.2–2.2%.
+- Caso 06 (incastro, niente simmetria): soft 12× in campo elastico, invariante alla mesh. Ipotesi: i dof rotazionali 4–6 dell'incastro `NFIX, 1, 6` non sono effettivi sui nodi shell di questa build (i nodi shell hanno solo dof traslazionali; i knots ruotano liberi) → vincolo solo traslazionale. Da verificare con variante C3D8R solida (un layer nello spessore) dove l'incastro 1–6 è completo.
 - S3 zusätzlich lock-a su piastra piana (−326 vs −2000) → S3 inaffidabile in flessione.
 
 Artifacts: `data/curve.csv`, `img/curve.png`, `out/*.vtk`.

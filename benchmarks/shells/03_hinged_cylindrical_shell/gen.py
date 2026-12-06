@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Deck CalculiX: hinged cylindrical shell (snap-through), Sze et al. 2004.
 
-Pannello cilindrico R=2540, semi-lunghezza L=254, semi-angolo 0.1 rad,
-spessore h=12.7, E=3102.75, nu=0.3. Quarto di modello: x in [0,254],
-theta in [0,0.1]. Bordi reali incernierati (tutti i dof=0) a x=254 e
-theta=0.1; simmetria ux=0 a x=0, uy=0 a theta=0.
+Pannello cilindrico R=2540, lunghezza 2L=508 (x in [-254,254]), semi-angolo
+0.1 rad (theta in [-0.1,0.1]), spessore h=12.7, E=3102.75, nu=0.3.
+Pannello INTERO: bordi reali incernierati (dof 1-3 = 0) su x=+-254 e
+theta=+-0.1 (vincoli sufficienti da soli, niente simmetria su shell).
 
 Controllo di spostamento: w prescribed in -z al nodo centrale;
-si legge la reazione RF3 = P. ccx non ha Riks -> run separate per w.
+si legge la reazione RF3 = P. ccx non ha Riks -> run separati per w.
 
-Uso: gen.py --n 16 --eltype S8R --w 20 --out hinged_S8R_n16_w20.inp
+Uso: gen.py --n 16 --eltype S8R --w 20 --out hinged_full_S8R_n16_w20.inp
 """
 import argparse
 import math
@@ -23,7 +23,7 @@ NU = 0.3
 
 
 def build(n, eltype, w):
-    nx = nt = n
+    nx = nt = n  # n pari: il nodo centrale cade su (0,0)
 
     def cn(i, j):
         return i * (nt + 1) + j + 1
@@ -37,24 +37,25 @@ def build(n, eltype, w):
         return ncor + nx * (nt + 1) + i * nt + j + 1
 
     def xyz(i, j):
-        x = L * i / nx
-        th = TH * j / nt
+        x = -L + 2.0 * L * i / nx
+        th = -TH + 2.0 * TH * j / nt
         return (x, R * math.sin(th), R * math.cos(th))
 
-    lines = ["*HEADING", "hinged cylindrical shell snap-through, quarto n=%d %s w=%g" % (n, eltype, w), "*NODE"]
+    lines = ["*HEADING", "hinged cylindrical shell snap-through FULL n=%d %s w=%g" % (n, eltype, w), "*NODE"]
     for i in range(nx + 1):
         for j in range(nt + 1):
             lines.append("%8d, %14.8E, %14.8E, %14.8E" % ((cn(i, j),) + xyz(i, j)))
-    for i in range(nx):
-        for j in range(nt + 1):
-            x = L * (i + 0.5) / nx
-            th = TH * j / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(th), R * math.cos(th)))
-    for i in range(nx + 1):
-        for j in range(nt):
-            x = L * i / nx
-            th = TH * (j + 0.5) / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(th), R * math.cos(th)))
+    if eltype in ("S8", "S8R"):  # nodi midside solo per elementi a 8 nodi
+        for i in range(nx):
+            for j in range(nt + 1):
+                x = -L + 2.0 * L * (i + 0.5) / nx
+                th = -TH + 2.0 * TH * j / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(th), R * math.cos(th)))
+        for i in range(nx + 1):
+            for j in range(nt):
+                x = -L + 2.0 * L * i / nx
+                th = -TH + 2.0 * TH * (j + 0.5) / nt
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(th), R * math.cos(th)))
     if eltype in ("S8", "S8R"):
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
@@ -82,17 +83,17 @@ def build(n, eltype, w):
             ch = ids[k:k + 16]
             lines.append(", ".join(str(x) for x in ch) + ("," if k + 16 < len(ids) else ""))
 
-    nset("NXH", [cn(nx, j) for j in range(nt + 1)])   # bordo x=L incernierato
-    nset("NTHH", [cn(i, nt) for i in range(nx + 1)])  # bordo theta=0.1 incernierato
-    nset("NX0", [cn(0, j) for j in range(nt + 1)])    # simmetria x=0
-    nset("NTH0", [cn(i, 0) for i in range(nt + 1) if False] or [cn(i, 0) for i in range(nx + 1)])  # simmetria theta=0
-    nc = cn(0, 0)  # nodo centrale
+    nset("NXL", [cn(0, j) for j in range(nt + 1)])     # bordo x=-L incernierato
+    nset("NXR", [cn(nx, j) for j in range(nt + 1)])    # bordo x=+L incernierato
+    nset("NT0", [cn(i, 0) for i in range(nx + 1)])     # bordo theta=-0.1 incernierato
+    nset("NTH", [cn(i, nt) for i in range(nx + 1)])    # bordo theta=+0.1 incernierato
+    nc = cn(nx // 2, nt // 2)  # nodo centrale (0,0)
     nset("NC", [nc])
     lines += [
         "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU),
         "*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % H,
-        "*BOUNDARY", "NXH, 1, 3", "NTHH, 1, 3", "NX0, 1, 1", "NTH0, 2, 2",
-        "*STEP, NLGEOM", "*STATIC, INC=30",
+        "*BOUNDARY", "NXL, 1, 3", "NXR, 1, 3", "NT0, 1, 3", "NTH, 1, 3",
+        "*STEP, NLGEOM", "*STATIC", "0.1, 1.0, 1.0E-6, 1.0",
         "*BOUNDARY", "NC, 3, 3, %14.8E" % (-w),
         "*NODE PRINT, NSET=NC", "U, RF",
         "*NODE FILE", "U",

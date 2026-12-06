@@ -2,164 +2,144 @@
 """Genera il deck CalculiX del benchmark Scordelis-Lo roof.
 
 Geometria (MacNeal & Harder 1985): segmento cilindrico R=25, lunghezza 50,
-angolo 80 deg (+-40 deg), spessore t=0.25. Si modella un quarto per
-simmetria: x in [0,25], theta in [0,40 deg].
+angolo 80 deg, spessore t=0.25, E=4.32e8, nu=0, carico q=90 in -z.
 
-Uso: gen.py --n 16 --eltype S8R --out scordelis_S8R_n16.inp
+Modalita':
+- --mode full (default, raccomandato in ccx): modello intero, solo diaframmi
+  a x=0 e x=50 (uy=uz=0). Nessun piano di simmetria: su shell ccx le BC di
+  simmetria lasciano libere le rotazioni dei knots e rendono il modello soft.
+- --mode quarter: quarto storico con simmetrie (da NON usare in ccx, soft).
+
+Uso: gen.py --n 16 --eltype S8R --mode full --out scordelis_S8R_n16.inp
 """
 import argparse
 import math
 
 R = 25.0
-LHALF = 25.0
-THMAX = math.radians(40.0)
 T = 0.25
 E = 4.32e8
 NU = 0.0
 Q = 90.0
+TH = math.radians(40.0)
 
 
-def corner_node(i, j, nt):
-    return i * (nt + 1) + j + 1
+def build(n, eltype, mode="full"):
+    if mode == "full":
+        nx, nth = n, 2 * n
+        L = 50.0
+        th0, th1 = -TH, TH
+    else:
+        nx, nth = n, n
+        L = 25.0
+        th0, th1 = 0.0, TH
 
+    def cn(i, j):
+        return i * (nth + 1) + j + 1
 
-def mid_node_x(i, j, nt):
-    # midside tra (i,j) e (i+1,j)
-    return (nt + 1) * (i + 1) * 0 + 0  # placeholder, riassegnato sotto
+    ncor = (nx + 1) * (nth + 1)
 
+    def mx(i, j):
+        return ncor + i * (nth + 1) + j + 1
 
-def build(n, eltype):
-    nt = n
-    nx = n
-    ncorner = (nx + 1) * (nt + 1)
-    # midside nodes per S8/S6: prima i nodi di bordo in x (tra (i,j)-(i+1,j)),
-    # poi quelli in theta (tra (i,j)-(i,j+1))
-    nx_mid = nx * (nt + 1)
-    nt_mid = (nx + 1) * nt
-    nnode = ncorner + nx_mid + nt_mid
+    def mt(i, j):
+        return ncor + nx * (nth + 1) + i * nth + j + 1
 
-    def mx(i, j):  # midside orizzontale (direzione x) fra (i,j),(i+1,j)
-        return ncorner + i * (nt + 1) + j + 1
+    def th(j):
+        return th0 + (th1 - th0) * j / nth
 
-    def mt(i, j):  # midside in theta fra (i,j),(i,j+1)
-        return ncorner + nx_mid + i * nt + j + 1
-
-    lines = ["*HEADING", "Scordelis-Lo roof benchmark, quarto di modello, n=%d, %s" % (n, eltype)]
-    lines += ["*NODE"]
+    lines = ["*HEADING", "Scordelis-Lo roof %s n=%d %s" % (mode, n, eltype), "*NODE"]
     for i in range(nx + 1):
-        x = LHALF * i / nx
-        for j in range(nt + 1):
-            th = THMAX * j / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (corner_node(i, j, nt), x, R * math.sin(th), R * math.cos(th)))
+        x = L * i / nx
+        for j in range(nth + 1):
+            t = th(j)
+            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (cn(i, j), x, R * math.sin(t), R * math.cos(t)))
     for i in range(nx):
-        for j in range(nt + 1):
-            x = LHALF * (i + 0.5) / nx
-            th = THMAX * j / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(th), R * math.cos(th)))
+        for j in range(nth + 1):
+            x = L * (i + 0.5) / nx
+            t = th(j)
+            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mx(i, j), x, R * math.sin(t), R * math.cos(t)))
     for i in range(nx + 1):
-        x = LHALF * i / nx
-        for j in range(nt):
-            th = THMAX * (j + 0.5) / nt
-            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(th), R * math.cos(th)))
+        x = L * i / nx
+        for j in range(nth):
+            t = th(j) + (th(j + 1) - th(j)) / 2.0
+            lines.append("%8d, %14.8E, %14.8E, %14.8E" % (mt(i, j), x, R * math.sin(t), R * math.cos(t)))
 
     if eltype in ("S8", "S8R"):
-        lines += ["*ELEMENT, TYPE=%s, ELSET=EALL" % eltype]
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(nx):
-            for j in range(nt):
+            for j in range(nth):
                 eid += 1
-                n1 = corner_node(i, j, nt)
-                n2 = corner_node(i + 1, j, nt)
-                n3 = corner_node(i + 1, j + 1, nt)
-                n4 = corner_node(i, j + 1, nt)
                 lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
-                    eid, n1, n2, n3, n4, mx(i, j), mt(i + 1, j), mx(i, j + 1), mt(i, j)))
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1),
+                    mx(i, j), mt(i + 1, j), mx(i, j + 1), mt(i, j)))
     elif eltype == "S3":
-        lines += ["*ELEMENT, TYPE=S3, ELSET=EALL"]
+        lines.append("*ELEMENT, TYPE=S3, ELSET=EALL")
         eid = 0
         for i in range(nx):
-            for j in range(nt):
-                n1 = corner_node(i, j, nt)
-                n2 = corner_node(i + 1, j, nt)
-                n3 = corner_node(i + 1, j + 1, nt)
-                n4 = corner_node(i, j + 1, nt)
+            for j in range(nth):
                 eid += 1
-                lines.append("%8d, %8d, %8d, %8d" % (eid, n1, n2, n3))
+                lines.append("%8d, %8d, %8d, %8d" % (eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1)))
                 eid += 1
-                lines.append("%8d, %8d, %8d, %8d" % (eid, n1, n3, n4))
+                lines.append("%8d, %8d, %8d, %8d" % (eid, cn(i, j), cn(i + 1, j + 1), cn(i, j + 1)))
+    elif eltype in ("US45", "UM4"):
+        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
+        eid = 0
+        for i in range(nx):
+            for j in range(nth):
+                eid += 1
+                lines.append("%8d, %8d, %8d, %8d, %8d" % (
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1)))
     elif eltype == "S4R":
         lines.append("*ELEMENT, TYPE=S4R, ELSET=EALL")
         eid = 0
         for i in range(nx):
-            for j in range(nt):
+            for j in range(nth):
                 eid += 1
                 lines.append("%8d, %8d, %8d, %8d, %8d" % (
-                    eid, corner_node(i, j, nt), corner_node(i + 1, j, nt),
-                    corner_node(i + 1, j + 1, nt), corner_node(i, j + 1, nt)))
-    elif eltype == "UM4":
-        lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
-        eid = 0
-        for i in range(nx):
-            for j in range(nt):
-                eid += 1
-                lines.append("%8d, %8d, %8d, %8d, %8d" % (
-                    eid, corner_node(i, j, nt), corner_node(i + 1, j, nt),
-                    corner_node(i + 1, j + 1, nt), corner_node(i, j + 1, nt)))
-    elif eltype in ("US45", "UM4"):
-        lines += ["*ELEMENT, TYPE=US45, ELSET=EALL"]
-        eid = 0
-        for i in range(nx):
-            for j in range(nt):
-                eid += 1
-                lines.append("%8d, %8d, %8d, %8d, %8d" % (
-                    eid, corner_node(i, j, nt), corner_node(i + 1, j, nt),
-                    corner_node(i + 1, j + 1, nt), corner_node(i, j + 1, nt)))
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1)))
     elif eltype in ("C3D8R", "UM7"):
-        # solid-shell: due strati di nodi a r+-t/2, un elemento nello spessore
-        ntop = (nx + 1) * (nt + 1)
-
-        def ctop(i, j):
-            return ncorner + ntop + corner_node(i, j, nt)
-        # aggiungi nodi top (dopo i midside S8) in coda
-        base = ncorner + nx_mid + nt_mid
+        base = ncor + nx * (nth + 1) + (nx + 1) * nth
         for i in range(nx + 1):
-            x = LHALF * i / nx
-            for j in range(nt + 1):
-                th = THMAX * j / nt
+            x = L * i / nx
+            for j in range(nth + 1):
+                t = th(j)
                 r = R + T / 2.0
-                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (base + corner_node(i, j, nt), x, r * math.sin(th), r * math.cos(th)))
-
-        def cbot(i, j):
-            return corner_node(i, j, nt)
-
-        def ctop2(i, j):
-            return base + corner_node(i, j, nt)
+                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (base + cn(i, j), x, r * math.sin(t), r * math.cos(t)))
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
         for i in range(nx):
-            for j in range(nt):
+            for j in range(nth):
                 eid += 1
                 lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
-                    eid, cbot(i, j), cbot(i + 1, j), cbot(i + 1, j + 1), cbot(i, j + 1),
-                    ctop2(i, j), ctop2(i + 1, j), ctop2(i + 1, j + 1), ctop2(i, j + 1)))
+                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1),
+                    base + cn(i, j), base + cn(i + 1, j), base + cn(i + 1, j + 1), base + cn(i, j + 1)))
     else:
         raise ValueError(eltype)
 
     def nset(name, ids):
         lines.append("*NSET, NSET=%s" % name)
         for k in range(0, len(ids), 16):
-            chunk = ids[k:k + 16]
-            lines.append(", ".join(str(x) for x in chunk) + ("," if k + 16 < len(ids) else ""))
-    nset("NX0", [corner_node(0, j, nt) for j in range(nt + 1)])
-    nset("NXL", [corner_node(nx, j, nt) for j in range(nt + 1)])
-    nset("NTH0", [corner_node(i, 0, nt) for i in range(nx + 1)])
-    outnode = corner_node(nx, nt, nt)
-    base_top = ncorner + nx_mid + nt_mid if eltype in ("C3D8R", "UM7") else 0
+            ch = ids[k:k + 16]
+            lines.append(", ".join(str(x) for x in ch) + ("," if k + 16 < len(ids) else ""))
+
+    nset("NX0", [cn(0, j) for j in range(nth + 1)])
+    nset("NXL", [cn(nx, j) for j in range(nth + 1)])
+    outnode = cn(nx // 2, nth)  # x=L/2, theta=+40 (punto medio bordo libero)
+    if mode == "quarter":
+        nset("NTH0", [cn(i, 0) for i in range(nx + 1)])
+        outnode = cn(nx, nth)
+    nset("NOUT", [outnode])
     if eltype in ("C3D8R", "UM7"):
-        nset("NX0T", [base_top + corner_node(0, j, nt) for j in range(nt + 1)])
-        nset("NXLT", [base_top + corner_node(nx, j, nt) for j in range(nt + 1)])
-        nset("NTH0T", [base_top + corner_node(i, 0, nt) for i in range(nx + 1)])
-        outnode = base_top + corner_node(nx, nt, nt)
+        base = ncor + nx * (nth + 1) + (nx + 1) * nth
+        nset("NX0T", [base + cn(0, j) for j in range(nth + 1)])
+        nset("NXLT", [base + cn(nx, j) for j in range(nth + 1)])
+        if mode == "quarter":
+            nset("NTH0T", [base + cn(i, 0) for i in range(nx + 1)])
+        outnode = base + outnode if mode == "quarter" else base + cn(nx // 2, nth)
+        # per C3D8R/UM7 l'uscita e' sul nodo top
+        if mode == "full":
+            outnode = base + cn(nx // 2, nth)
     lines += ["*NSET, NSET=NOUT", "%d" % outnode,
               "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
     if eltype in ("US45", "UM4"):
@@ -168,39 +148,47 @@ def build(n, eltype):
     elif eltype == "UM7":
         lines += ["*USER ELEMENT, TYPE=UM7, NODES=8, MAXDOF=3, INTEGRATIONPOINTS=20",
                   "*USER SECTION, ELSET=EALL, MATERIAL=EL, CONSTANTS=1", "%14.8E" % T]
-    elif eltype in ("C3D8R", "UM7"):
+    elif eltype == "C3D8R":
         lines += ["*SOLID SECTION, ELSET=EALL, MATERIAL=EL"]
     else:
         lines += ["*SHELL SECTION, ELSET=EALL, MATERIAL=EL", "%14.8E" % T]
-    bnd = ["NX0, 2, 3", "NXL, 1, 1", "NTH0, 2, 2"]
+    bnd = ["NX0, 2, 3", "NXL, 2, 3"]
+    if mode == "quarter":
+        bnd += ["NTH0, 2, 2"]
     if eltype in ("C3D8R", "UM7"):
-        bnd += ["NX0T, 2, 3", "NXLT, 1, 1", "NTH0T, 2, 2"]
+        bnd += ["NX0T, 2, 3", "NXLT, 2, 3"]
+        if mode == "quarter":
+            bnd += ["NTH0T, 2, 2"]
     lines += ["*BOUNDARY"] + bnd + ["*STEP", "*STATIC", "*CLOAD"]
-    dx = LHALF / nx
-    dth = THMAX / nt
-    loadnodes = []
-    if eltype in ("C3D8R", "UM7"):
-        loadnodes = [corner_node(i, j, nt) for i in range(nx + 1) for j in range(nt + 1)]
-        loadnodes += [base_top + corner_node(i, j, nt) for i in range(nx + 1) for j in range(nt + 1)]
-    else:
-        loadnodes = [corner_node(i, j, nt) for i in range(nx + 1) for j in range(nt + 1)]
+    dx = L / nx
+    dth = (th1 - th0) / nth
+    two_layer = eltype in ("C3D8R", "UM7")
+    loadnodes = [cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
+    if two_layer:
+        base = ncor + nx * (nth + 1) + (nx + 1) * nth
+        loadnodes += [base + cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
     for nid in loadnodes:
-        i, j = divmod(nid - 1, nt + 1) if nid <= ncorner else divmod(nid - 1 - base_top, nt + 1)
+        if nid <= ncor:
+            i, j = divmod(nid - 1, nth + 1)
+        else:
+            i, j = divmod(nid - 1 - base, nth + 1)
         lx = dx / 2.0 if (i == 0 or i == nx) else dx
-        arc = R * dth / 2.0 if (j == 0 or j == nt) else R * dth
-        f = -Q * lx * arc / (2.0 if eltype in ("C3D8R", "UM7") else 1.0)
+        arc = R * dth / 2.0 if (j == 0 or j == nth) else R * dth
+        f = -Q * lx * arc / (2.0 if two_layer else 1.0)
         lines.append("%8d, 3, %14.8E" % (nid, f))
-    lines += ["*NODE PRINT, NSET=NOUT", "U", "*END STEP"]
+    lines += ["*NODE PRINT, NSET=NOUT", "U", "*NODE FILE", "U", "*END STEP"]
     return "\n".join(lines) + "\n", outnode
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, required=True)
-    ap.add_argument("--eltype", default="S8R", choices=["S8R", "S8", "S3", "US45", "C3D8R", "S4R", "UM4", "UM7"])
+    ap.add_argument("--eltype", default="S8R",
+                    choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8R", "UM7"])
+    ap.add_argument("--mode", default="full", choices=["full", "quarter"])
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    txt, outnode = build(a.n, a.eltype)
+    txt, outnode = build(a.n, a.eltype, a.mode)
     with open(a.out, "w") as f:
         f.write(txt)
     print("scritto %s (nodo uscita %d)" % (a.out, outnode))

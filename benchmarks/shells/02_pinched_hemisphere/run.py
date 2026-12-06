@@ -22,10 +22,12 @@ OUT = os.path.join(HERE, "out")
 DATA = os.path.join(HERE, "data")
 IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
-MESHES = (8, 16, 32)
+MESHES = (8, 12, 16)
 ELTYPES = ("S8R", "S3")
-PMAX = 400.0
-P_LEVELS = tuple(range(50, 401, 50))  # run separate per tracciare la curva
+PMAX = 100.0
+P_LEVELS = (2, 40, 60, 100)  # P=2: rif. Belytschko 0.0924; 40/60/100: livelli NAFEMS 3DNLG-9
+REF_P, REF_UX = 2.0, 0.0924  # Belytschko et al. / MITC: P=2 per punto, u_radiale in A
+NAFEMS_REF = {40: (-3.26, 2.32), 60: (-4.34, 2.82), 100: (-5.90, 3.41)}  # A(ux), B(uy), Abaqus S4R
 
 
 def parse_dat_curves(dat):
@@ -102,8 +104,18 @@ def main():
     for (el, n), (nodeA, nodeB, curves) in sorted(all_curves.items()):
         if curves:
             t, d = curves[-1]
-            print("%s n=%2d  Pmaxraggiunto=%7.1f  ux_A=% .5f  uy_B=% .5f" % (
-                el, n, t * PMAX, d[nodeA][0], d[nodeB][1]))
+            print("%s n=%2d  Pmaxraggiunto=%7.1f  |ux_A|=% .5f  uy_B=% .5f" % (
+                el, n, t * PMAX, abs(d[nodeA][0]), d[nodeB][1]))
+            for tt, dd in curves:
+                P = tt * PMAX
+                if abs(P - REF_P) < 1e-9:
+                    err = abs(abs(dd[nodeA][0]) - REF_UX) / REF_UX * 100
+                    print("    -> a P=%g: |ux_A|=%.5f  rif=%.4f  errore=%.2f%%" % (
+                        P, abs(dd[nodeA][0]), REF_UX, err))
+                if P in NAFEMS_REF:
+                    ra, rb = NAFEMS_REF[P]
+                    print("    -> a P=%g (NAFEMS): ux_A=% .4f (rif % .2f)  uy_B=% .4f (rif % .2f)" % (
+                        P, dd[nodeA][0], ra, dd[nodeB][1], rb))
 
 
 if __name__ == "__main__":

@@ -21,9 +21,9 @@ OUT = os.path.join(HERE, "out")
 DATA = os.path.join(HERE, "data")
 IMG = os.path.join(HERE, "img")
 CCX = os.environ.get("CCX", "CalculiX")
-MESHES = (8, 16, 32)
-ELTYPES = ("S8R", "S3")
-W_LEVELS = tuple(range(2, 62, 2))
+MESHES = (8, 12, 16)
+ELTYPES = ("S8R",)  # S3 sul pannello intero: matrice singolare (meccanismo, no drilling)
+W_LEVELS = tuple(range(2, 42, 2))  # curva P-w fino a P ben oltre 3000 N (rif. Sze et al. 2004)
 
 
 def parse_rf(dat, node):
@@ -88,8 +88,8 @@ def main():
     fig.savefig(os.path.join(IMG, "curve.png"), dpi=130)
     for (el, n), pts in sorted(allc.items()):
         if pts:
-            pmax = max(pts, key=lambda p: p[1])
-            print("%s n=%2d  Pmax=%.1f N a w=%.1f mm, punti=%d" % (el, n, pmax[1], pmax[0], len(pts)))
+            pmax = min(pts, key=lambda p: p[1])
+            print("%s n=%2d  |P|max=%.1f N a w=%.1f mm, punti=%d" % (el, n, -pmax[1], pmax[0], len(pts)))
 
 
 if __name__ == "__main__":

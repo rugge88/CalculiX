@@ -19,14 +19,22 @@ Ogni cartella `NN_<nome>/` contiene:
 | # | Benchmark | Tipo | Elemento ccx | Riferimento letterario | Stato |
 |---|-----------|------|--------------|------------------------|-------|
 | 01 | Scordelis-Lo roof | lineare | S8/S8R/S3 | MacNeal & Harder 1985, w = -0.3024 | done: modello intero S8R = -0.3018 (0.2%); quarto con simmetrie soft per BC knots |
-| 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | NAFEMS 3DNLG-9, 0.0924 | done (S3 n=16: 0.1025 a P=100) |
-| 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R/S3 | Sze, Liu & Lo 2004 | done (curva P-w, controllo di spostamento) |
+| 02 | Pinched hemisphere (foro 18°) | NLGEOM | S8R/S8/S3 | Belytschko/NAFEMS 3DNLG-9, 0.0924 a P=2 | done: modello intero S8R = 0.0941 a P=2 (1.9%); S3 locking ~99% |
+| 03 | Hinged cylindrical shell (snap-through) | NLGEOM | S8R | Sze, Liu & Lo 2004, Pmax=3000 N | done: pannello intero S8R, P=3000 N a w≈10.9 mm; S3 matrice singolare |
 | 04 | Pinched cylinder (diaframmi) | lineare | S8R/S8/S3 | MacNeal-Harder, -1.8248e-5 | done: intero S8R = -1.785e-5 (2.2%); ottavo con simmetrie soft |
 | 05 | Curved cantilever, end load | NLGEOM | S8R/S3 | NAFEMS 3DNLG-5, 40.43 a P=300 | done (S8R ~10-18% off, mesh-invariante; S3 lock) |
 | 06 | Straight pipe, pure bending collapse | plasticità + NLGEOM | S8R/S3 | NAFEMS 3DNLG-8, M_p=4σR²t | done (parziale: soft 12x, diverge in plastico) |
 
 ## Finding principale (aggiornato)
-Gli elementi shell standard di ccx (S8R) **funzionano correttamente sui gusci curvi se il modello non usa piani di simmetria**: Scordelis-Lo intero −0.3018 (0.2%), cilindro pinched intero −1.785e−5 (2.2%). La softness osservata sui modelli a quarto/ottavo è un artefatto delle BC di simmetria su shell (rotazioni via knots non frenate), non del drilling DOF.
+Gli elementi shell standard di ccx (S8R) **funzionano correttamente sui gusci curvi se il modello non usa piani di simmetria**: Scordelis-Lo intero −0.3018 (0.2%), cilindro pinched intero −1.785e−5 (2.2%), semisfera pinched intera 0.0941 a P=2 (1.9% vs rif. 0.0924), pannello cilindrico incernierato intero (P=3000 N a w≈10.9 mm, curva Sze). La softness osservata sui modelli a quarto/ottavo è un artefatto delle BC di simmetria su shell (rotazioni via knots non frenate), non del drilling DOF.
+
+## Metodologia / lezioni apprese (vincolanti per i próximos run)
+1. **Mai BC di simmetria su shell in ccx**: usare il modello intero con vincoli dei soli modi rigidi. Su modelli a simmetria le rotazioni (drilling via knots) restano libere → risposta sistematicamente morbida.
+2. **`*BOUNDARY`: un vincolo per riga** (`nodo, dof_inizio, dof_fine[, valore]`). Il quarto campo è il *valore* dello spostamento, non un altro nodo: più coppie sulla stessa riga prescrivono spostamenti enormi (causa radice di softness apparente in run precedenti).
+3. **`*STATIC`: i valori numerici (tinc, tper, tmin, tmax) vanno sulla riga dopo la keyword**, non sulla stessa riga; `INC=` non è riconosciuto in questa build. `NLGEOM` va su `*STEP`.
+4. **Modello intero a corpo libero** (carico auto-equilibrato): vincolare solo componenti nulle per simmetria/antisimmetria (reazioni nulle), es. semisfera: uy=0 su φ=0/180, ux=0 su φ=90/270, uz=0 su φ=45/135.
+5. **S3 su pannelli interi con bordi incernierati**: matrice singolare (meccanismo senza rigidezza di drilling) — evitarlo o usare S8R.
+6. **Confronti con la letteratura**: usare la convenzione di carico del riferimento (es. semisfera: P=2 → 0.0924 in convenzione Belytschko, NON P=100; P=100 → −5.90 in convenzione NAFEMS/Abaqus).
 
 ## Ambiente di esecuzione
 
