@@ -179,6 +179,9 @@ Shipped NLGEOM modes (all validated vs native references, run.py):
 | UM6/UM7 (3D solids) | **TL Green-Lagrange** (E=0.5(F^T F-I), PK2, X0=co, u=v; `um7_bmat_gl`, icora on iperturb(2)=1, K_geo in tangent) | cantilever P=1: -1.71252 vs C3D8 -1.71254; big rot 0.75L: -3.10491 vs -3.10489; 90-deg arch: UM6=UM7=C3D8 -0.54961; plastic+NLGEOM flat bending converges (-0.26373) |
 | UM4/UM5 (shells) | **corotational (cora2d, US45 engine), flat elastic path**; pure (no quaternion state tracking) so no xstate conflict with UM5 plastic state | strip P=-1: UM4=UM5 -5.98995 vs S8R -5.97916 (0.2%); 0.75L imposed: ux -3.52431 vs S8R -3.55014 (0.7%) |
 
-Open NLGEOM items: (a) UM4/UM5 warped-path corotational, (b) UM4/UM5
-plastic+NLGEOM (flat), (c) UM6/UM7 plastic on curved at high load
+| UM4/UM5 (shells, warped) | **corotational (cora2d) + covariant warped stiffness on the reference geometry in the cora local frame** (`um4w_rotxnav` rotates the shared directors) | 90-deg arch shell P=-0.2: UM4=UM5 -1.16562 vs S8R -1.11053 (5%) |
+
+Open NLGEOM items: (a) UM4/UM5 plastic+NLGEOM (cora_fint is
+elastic-only K*u; needs the layered plastic fint projected with P -
+errors out by design), (b) UM6/UM7 plastic on curved at high load
 (B2b/tube-torsion yield-front stall, v1 design limit).

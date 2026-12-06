@@ -941,6 +941,21 @@ case("Strip big rot NLGEOM uz=-6 tip ux (UM5)", "strip_big_nlgeom_um5.inp",
      lambda w: strip_tip(w, "strip_big_nlgeom_um5.inp", 0),
      -3.52431, "UM5 corotational; S8R -3.550 (0.7%)", 0.02)
 
+# UM4/UM5 NLGEOM on the WARPED path (corotational frame + covariant
+# warped stiffness on the reference geometry in the cora local frame):
+# 90-deg cylindrical arch shell R=4, b=1, t=0.5, tip load P=-0.2 in -y.
+case("Arch shell NLGEOM P=-0.2 tip uy (S8R)", "arch_nlgeom_s8r.inp",
+     lambda w: strip_tip(w, "arch_nlgeom_s8r.inp", 1),
+     -1.11053, "native S8R NLGEOM, curved arch shell", 0.06)
+
+case("Arch shell NLGEOM P=-0.2 tip uy (UM4)", "arch_nlgeom_um4.inp",
+     lambda w: strip_tip(w, "arch_nlgeom_um4.inp", 1),
+     -1.16562, "UM4 warped corotational; S8R -1.11053 (5%)", 0.06)
+
+case("Arch shell NLGEOM P=-0.2 tip uy (UM5)", "arch_nlgeom_um5.inp",
+     lambda w: strip_tip(w, "arch_nlgeom_um5.inp", 1),
+     -1.16562, "UM5 warped corotational; S8R -1.11053 (5%)", 0.06)
+
 
 
 def main():

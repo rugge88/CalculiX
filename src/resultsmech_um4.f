@@ -239,10 +239,6 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
 !     corotational local frame
 !
       if(iperturb(2).eq.1) then
-        if(warped) then
-          write(*,*) '*ERROR in resultsmech_um4: NLGEOM flat path only'
-          call exit(201)
-        endif
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
           write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity not'
           write(*,*) '       yet supported for UM4/UM5 (cora_fint is'
@@ -748,8 +744,18 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
         elseif(warped) then
           Qinavg=0.5d0*Qinavg
           Qsavg=0.5d0*Qsavg
-          call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
-          fintg=matmul(Kshell,ueg)
+          if(iperturb(2).eq.1) then
+!           NLGEOM warped: covariant stiffness on the reference
+!           geometry in the corotational local frame; corotational
+!           internal force
+            call um4w_rotxnav(tm,1)
+            call um4w_shell(x,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
+            call um4w_rotxnav(tm,0)
+            call cora_fint(xgd,xg0,vl6,nope,r0,0,Kshell,Dm,fintg)
+          else
+            call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
+            fintg=matmul(Kshell,ueg)
+          endif
         else
           call us4_Kb(x,Db,Kb)
           call um4_Ks(x,Ds,Ks)

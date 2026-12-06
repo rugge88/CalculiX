@@ -35,6 +35,32 @@
       save
       end module
 !
+!     rotate the shared nodal directors xnav into (idir=1) or back
+!     from (idir=0) a local element frame tm (for the corotational
+!     NLGEOM path of UM4/UM5)
+      SUBROUTINE um4w_rotxnav(tm,idir)
+      USE um4w_mod
+      IMPLICIT NONE
+      REAL*8 tm(3,3),xn(3)
+      INTEGER idir,n,k
+      if(.not.um4w_done) return
+      do n=1,um4w_nk
+        do k=1,3
+          xn(k)=xnav(k,n)
+        enddo
+        if(idir.eq.1) then
+          do k=1,3
+            xnav(k,n)=tm(k,1)*xn(1)+tm(k,2)*xn(2)+tm(k,3)*xn(3)
+          enddo
+        else
+          do k=1,3
+            xnav(k,n)=tm(1,k)*xn(1)+tm(2,k)*xn(2)+tm(3,k)*xn(3)
+          enddo
+        endif
+      enddo
+      RETURN
+      END
+!
       SUBROUTINE um4w_shp(r,s,Nrs,dNr,dNs)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: r,s

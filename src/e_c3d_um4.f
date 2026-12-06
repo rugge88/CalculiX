@@ -439,12 +439,6 @@
 !     with the corotational ones.
 !
       if(iperturb(2).eq.1) then
-        if(warped) then
-          write(*,*) '*ERROR in e_c3d_um4: NLGEOM supported on the'
-          write(*,*) '       flat path only (warped corotational not'
-          write(*,*) '       implemented yet)'
-          call exit(201)
-        endif
         if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
           write(*,*) '*ERROR in e_c3d_um4: NLGEOM+plasticity not yet'
           write(*,*) '       supported for UM4/UM5 (cora_fint is'
@@ -619,6 +613,23 @@
 !
         Qinavg = 0.5d0*Qinavg
         Qsavg = 0.5d0*Qsavg
+        if(iperturb(2).eq.1) then
+!         NLGEOM warped: covariant stiffness on the reference
+!         geometry in the corotational local frame (x), shared
+!         directors rotated into it; global tangent via cora
+          call um4w_rotxnav(tm,1)
+          call um4w_shell(x,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
+          call um4w_rotxnav(tm,0)
+          call um4w_mass(xg,h,rho,Mshell,konl)
+          call cora_tangenta(xgd,xg0,vl6,nope,r0,0,Kshell,Dm,s,60)
+          Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+          do i=1,ndof*nope
+            do j=1,ndof*nope
+              sm(i,j) = Mshell(i,j)
+            enddo
+          enddo
+          return
+        endif
         call um4w_shell(xg,h,Qinavg,Qsavg,mitcmem,Kshell,konl)
         call um4w_mass(xg,h,rho,Mshell,konl)
         do i=1,ndof*nope
