@@ -339,7 +339,7 @@ the committed reference results in `test/*.dat.ref`:
 | `us45nleulerbuckle` | Euler column buckling (pinned-pinned, analytic P_cr=1.02808) | factors 1.0323, 4.180, 9.602 | analytic 1x, 4x, 9x (+0.4% at 20x2, first order); S8R 1.0280 |
 | `us45nlplatebuckle` | simply supported plate under uniaxial compression (k=4, analytic P_cr=3.28987) | factor 3.3162 | +0.8% (k=4.03) at 12x12; S8R 3.250 (-1.2%) |
 | `us45nlpostbuck` | post-buckling of an imperfect column (displacement control) | P_max = 0.514 P_cr, softening branch | S8R within 0.3% along the whole path |
-| `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-10.000000,-6.3678), ry_tip = pi | analytic (-10,-6.3662): uz +0.03% at 40x1 (see the mesh study below) |
+| `us45nlringclose` | cantilever strip rolled into a **semi-ring** by an imposed end rotation, kappa*L = pi (Euler elastica; the largest ring-closure case reachable through user elements, see pitfall 18) | tip (ux,uz)=(-9.9948,-6.3695), ry_tip = pi | analytic (-10,-6.3662): ux -0.05%, uz +0.05% at 40x1 (see the mesh study below) |
 
 **Note on the reference results:** the local Green-Lagrange
 membrane correction is part of the NLGEOM residual of *all*
@@ -499,6 +499,61 @@ real inconsistency between residual and tangent, not the whole
 story of section 6. All `.dat.ref` were regenerated from the
 fixed runs; the mesh-convergence tables above were recomputed
 from scratch.
+
+### Bug fix 2: the residual was not conservative (fgeo on the
+### current instead of the reference local geometry)
+
+**Root cause.** `cora_fint` passed `yloc` (the reference geometry
+expressed in the CURRENT corotated frame, which depends on u)
+to `cora_fgeo`. `cora_fgeo` is the exact gradient of the local
+Green-Lagrange membrane energy only with respect to `uloc`;
+the chain term `(dyloc/du)^T (dU_geo/dyloc)` was missing from
+the assembled residual, so the residual was NOT the gradient
+of any potential: its true Jacobian was asymmetric. Measured
+on a standalone element test (`/tmp` driver, FD of
+`cora_fint`): the antisymmetric part reached 14% of the column
+maximum already at 0.35 rad nodal rotations and 25-30% at
+2-3 rad. A conservative force must have a symmetric tangent;
+the asymmetry also made `cora_tangent`'s closing
+symmetrization (FD noise removal) average away real physics,
+leaving the assembled stiffness inconsistent with the residual
+by exactly the asymmetry - the ~1/2-consistent Newton rate.
+
+**Fix.** Take the GL membrane correction on the REFERENCE local
+geometry `xloc` (constant, frame independent): with
+`U_geo = U_geo(uloc)`, `fgeo` is its exact gradient and
+`fint = P^T (K_loc uloc + fgeo)` is the exact gradient of the
+element energy (P = duloc/du is exact, validated 1e-9 against
+`cora_projuloc_fd` at rigid AND bent states up to 3.5 rad).
+One-line change in `cora_fint`; a sympy check of the structure
+(the bar model: energy gradient vs partial gradient with a
+current-geometry B-matrix) is recorded in the PR discussion.
+
+**Validation.** Standalone element test: the FD Jacobian of
+`cora_fint` is now symmetric to the FD noise floor (~1e-7
+relative) at all rotations up to 3.5 rad (identical with and
+without dm). Decks: roll-up 513 -> 87 total iterations (22
+increments at 4 iterations each, textbook quadratic pattern;
+20+ before), semi-ring closure 779 -> 59 (2-3 per increment),
+annulus 149 -> 127 (and 13 instead of 16 increments); the
+small-rotation decks are unchanged (the asymmetry vanishes
+there). Results change by the physical amount of the
+correction only: L-shape/twist/right-angle/post-buckling
+unchanged to 5-6 digits, Vlasov by 2e-3, semi-ring tip by
+0.05% ((-9.9948,-6.3695) vs analytic (-10,-6.3662)), annulus
+by 0.6% (the most membrane-dominated case). Elastic problems
+are now path independent. All `.dat.ref` regenerated from the
+fixed runs.
+
+**Remaining known limitation.** The full-ring closure
+(kappa*L = 2*pi, `us45nlringclose2pi`) still does not reach
+t = 1: with the moment load it has a physical limit point
+(load control, cf. the semi-ring note below); with an imposed
+2*pi end rotation it advances smoothly (2 iterations per
+increment) to a tip rotation of 4.6 rad and then stalls - a
+separate updated-Lagrangian mode issue at large relative
+rotations, not the conservative formulation (the semi-ring
+kappa*L = pi closes exactly).
 
 ## 4. What a shell element must provide for geometric nonlinearity
 
@@ -704,9 +759,15 @@ element independent.
 
 ## 6. WIP: updated-Lagrangian rotation update via the element state
 
-**Status: work in progress, not yet enabled in any committed
-reference deck. Implemented, validated in isolation, and blocked
-by a separate pre-existing solver-interface issue (see below).**
+**Status: work in progress. Implemented and validated in
+isolation (the roll-up in UL mode reproduces the total-
+formulation reference to 7 digits). The former ~1/2-consistent
+Newton rate of the total formulation is now FIXED (see the
+conservative-residual fix in section 3 and the resolved
+diagnosis below); the remaining open item of this section is
+the UL mode at large RELATIVE rotations: the rotation-
+controlled full-ring deck (kappa*L = 2*pi) stalls at a tip
+rotation of ~4.6 rad.**
 
 Opt-in through the deck: `*DEPVAR, 4` (or more) on the US45
 material. The nodal rotation is then stored as a unit QUATERNION
@@ -747,9 +808,10 @@ the per-iteration rotation increment
   reference result because it does not converge yet (see next
   paragraph).
 
-**Resolved diagnosis: the ½-rate is an inconsistent tangent
-caused by the non-conservative residual at finite rotations.**
-The planned last check was performed: a diagnostic build of
+**Resolved diagnosis (FIXED): the 1/2-rate was an inconsistent
+tangent caused by the non-conservative residual at finite
+rotations.** The planned last check was performed: a
+diagnostic build of
 `nonlingeo.c` (gated by `CCX_JACCHECK=inc:it`, temporary, not
 committed) compared the ASSEMBLED stiffness, entry by entry
 over all 6*nn columns, with an assembled central finite
@@ -777,46 +839,48 @@ difference of the internal forces evaluated through
    the assembled stiffness against the true Jacobian reaches
    2.3% (worst columns: tip ux and w). A conservative
    (potential-based) internal force MUST have a symmetric
-   tangent: `fint = P^T (K_loc uloc + f_geo)` is a gradient
-   only if P is the EXACT Jacobian of the kinematic map
-   u -> uloc. Conclusion: `cora_projan` deviates from the
-   exact Jacobian of `cora_setup` at large rotations - the
-   projector validation of the checklist (tolerance 1e-8 vs
-   `cora_projuloc_fd`) was run at <= 90 degree rotations where
-   the deviation is below its noise floor. The asymmetry grows
-   with the rotation magnitude (0 at small rotation, ~2% at
-   1.5 rad, tens of % in the diverging states).
+   tangent. ISOLATION: a standalone element driver showed
+   `cora_projan` is EXACT (1e-9 against `cora_projuloc_fd` at
+   rigid AND bent states, rotations up to 3.5 rad) and that
+   the asymmetry disappears with dm = 0: the culprit is the
+   Green-Lagrange membrane correction `cora_fgeo`, which was
+   taken on `yloc` (the reference geometry seen in the
+   CURRENT frame, u-dependent) while its gradient is exact
+   only with respect to `uloc` - the chain term
+   `(dyloc/du)^T dU_geo/dyloc` was missing, so the residual
+   was not a gradient (see bug fix 2 in section 3; FIXED).
 
 3. `cora_tangent` ends with an FD-noise-removal SYMMETRIZATION
    (`stiff(i,j) = stiff(j,i) = average`). With an asymmetric
-   raw FD this averages away real physics: the observed
-   tangent entry 0.5*(1.16e5 + (-2.4e4)) = 4.57e4 matches the
-   assembled stiffness exactly. The symmetrized tangent is
+   raw FD this averaged away real physics: the observed
+   tangent entry 0.5*(1.16e5 + (-2.4e4)) = 4.57e4 matched the
+   assembled stiffness exactly. The symmetrized tangent was
    therefore inconsistent with the residual by exactly the
-   Jacobian asymmetry - which destroys the quadratic Newton
+   Jacobian asymmetry - which destroyed the quadratic Newton
    rate (a 2% tangent error caps the convergence at ~linear)
-   and, at large-rotation cutback states (tens of %), produces
+   and, at large-rotation cutback states (tens of %), produced
    the oscillating 2-cycle pattern and the divergence of the
-   full-ring deck.
+   full-ring deck. With the conservative residual fixed the
+   raw FD is symmetric again and the symmetrization is
+   harmless noise removal.
 
 Consequences for the committed results: within the asymmetry
-(~2% at kappa*L = 2) the NLGEOM answers are also slightly
+(~2% at kappa*L = 2) the NLGEOM answers were also slightly
 path dependent (an elastic problem should be path
-independent); the magnitude is below the current reference
-accuracy but should be quantified after the fix.
+independent); FIXED - the residual is now the exact gradient
+of the element energy (validated: symmetric FD Jacobian to
+1e-7 at all rotations; roll-up 513 -> 87 total iterations at
+4 per increment, semi-ring 779 -> 59 at 2-3 per increment,
+annulus 149 -> 127; small-rotation decks unchanged).
 
-Follow-up work (in order):
-(a) validate `cora_projan` against `cora_projuloc_fd` at large
-    rotations (90 degrees to 2*pi) and fix the analytic
-    projector (or its derivation,
-    `doc/us45_cora_projector_derivation.py`);
-(b) once P is the exact Jacobian, the raw FD tangent is
-    symmetric and the symmetrization in `cora_tangent` becomes
-    harmless noise removal again;
-(c) re-run the benchmark set: expect quadratic convergence
-    (2-3 iterations per increment) and the full-ring deck
-    (kappa*L = 2*pi) to converge; regenerate the references
-    and re-do the mesh studies.
+Remaining limitation (NOT the conservative formulation): the
+full-ring deck (kappa*L = 2*pi) still does not reach t = 1.
+Under the end moment that is physical (load control, limit
+point - cf. the semi-ring note below); with an imposed 2*pi
+end rotation it advances smoothly (2 iterations per
+increment) to a tip rotation of 4.6 rad and stalls - an
+updated-Lagrangian mode issue at large relative rotations,
+left as the open work item of this section.
 
 Earlier exclusions remain valid: line search (never active),
 stiffness reuse (ccx reassembles each iteration), drilling

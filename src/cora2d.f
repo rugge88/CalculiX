@@ -1153,7 +1153,19 @@
       call cora_projan(xd,x0,vl,nn,r0,iul,uloc,proj)
       call cora_setup(xd,x0,vl,nn,r0,iul,tm,tmg,xloc,uloc,yloc)
       floc=matmul(kloc,uloc)
-      call cora_fgeo(yloc,uloc,nn,dm,fgeo)
+!
+!     the Green-Lagrange membrane correction is taken on the
+!     REFERENCE local geometry xloc (constant, frame
+!     independent). On yloc (the reference geometry seen in the
+!     current frame, which depends on u) the correction would be
+!     the gradient of U_geo only with respect to uloc, missing
+!     the chain term (dyloc/du)^T dU_geo/dyloc: the residual
+!     would not be a gradient (non conservative, asymmetric
+!     Jacobian, inconsistent tangent and loss of quadratic
+!     Newton convergence). With xloc, U_geo = U_geo(uloc) and
+!     fint is the exact gradient of the element energy.
+!
+      call cora_fgeo(xloc,uloc,nn,dm,fgeo)
       fint=matmul(transpose(proj),floc+fgeo)
 !
       RETURN
