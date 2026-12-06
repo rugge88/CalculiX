@@ -172,3 +172,29 @@ Bathe, "A new MITC4+ shell element", Comput. Struct. 182, 404-418)
 fixes the membrane tying positions in 3D for distorted curved meshes -
 likely the remaining gap on the cylinder. TODO v2: align the tying/
 conversion exactly with the 2017 paper and re-run B2b.
+
+## v2 alignment with literature (2026-12-06, exact equations verified)
+
+From Ko, Lee & Bathe 2016 (Comput. Struct. 169, 57-68, PDF fetched from
+MIT and checked):
+- Eq. (15): triangle covariant strains transported to the quad natural
+  frame via ẽ_ij = e_kl (g_i·g~^k)(g_j·g~^l)  -> matches `um4_tri_et`.
+- Eq. (19): assumed membrane strain ẽ_ij(r,s) = 1/4 Σ ẽ^(t) − 1/2(ẽ^D−ẽ^C) r
+  − 1/2(ẽ^B−ẽ^A) s, no rs term  -> matches the EAB construction.
+- The whole formulation stays in the natural covariant frame; the
+  constitutive law is applied via the local frame at each Gauss point;
+  2x2x2 Gauss over the distorted shape. Our flat path (Cook 22.5174) and
+  warped path follow this.
+
+For the 8-node SOLID (UM7's actual type), the dedicated reference is:
+- Ko & Bathe 2018, "A new 8-node element for analysis of
+  three-dimensional solids" (3D-MITC8), Comput. Struct. 202, 85-104:
+  assumed strain field from a truss idealization of the hex. This is the
+  principled v2 target for UM7 warped/3D.
+- Ko, Lee & Bathe 2017, "A new MITC4+ shell element", Comput. Struct.
+  182, 404-418: improved 3D tying positions for distorted curved meshes.
+
+Remaining gap: elastic B2b 64x16x8 u_r = 1.41e-3 vs S8 5.962e-3 (~4x
+stiff) on the warped path; Cook flat exact. TODO: align the warped
+membrane tying with the 2017 paper or adopt the 3D-MITC8 assumed strain
+field, then re-run B2b + full suite.
