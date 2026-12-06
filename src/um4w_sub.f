@@ -28,6 +28,13 @@
 !     mitcmem = .false.: displacement-based membrane (MITC4)
 !
 !     shape functions at (r,s)
+      module um4w_mod
+      real*8, allocatable :: xnav(:,:)
+      integer :: um4w_nk = 0
+      logical :: um4w_done = .false.
+      save
+      end module
+!
       SUBROUTINE um4w_shp(r,s,Nrs,dNr,dNs)
       IMPLICIT NONE
       REAL*8, INTENT(IN) :: r,s
@@ -637,12 +644,6 @@
 !     module stores the area-weighted averaged nodal normal,
 !     computed once by um4w_prepass before the assembly.
 !
-      module um4w_mod
-      real*8, allocatable :: xnav(:,:)
-      integer :: um4w_nk = 0
-      logical :: um4w_done = .false.
-      save
-      end module
 !
       subroutine um4w_prepass(nk,ne,ipkon,lakon,kon,co)
       use um4w_mod
