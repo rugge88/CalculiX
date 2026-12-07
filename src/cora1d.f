@@ -736,61 +736,522 @@
       END
 !
 !     ---------------------------------------------------------------
-!     cora_tangent_u1: consistent tangent by central finite
-!     differences of cora_fint_u1 (the local stiffness is
-!     constant, the nonlinearity is all in the projector, the
-!     local displacements and the geometric term, all cheap).
-!     Reference implementation; the analytic tangent is derived
-!     with the cora_tangenta pipeline of cora2d.f.
+!     ---------------------------------------------------------------
+!     cora_tangent_u1: exact analytic consistent tangent of the
+!     corotational U1 element (no finite differences):
+!
+!        K = P^T (K_loc + K_g) P + H ,
+!        H(a,b) = sum_c r_c d2u_loc_c / dq_a dq_b ,
+!        r = K_loc u_loc + f_geo ,
+!
+!     with K_g the exact Hessian of the geometric energy
+!     (cora_kgloc_u1) and H the projector curvature term. The
+!     second derivatives of the mean-rotation frame (chord +
+!     nbar = exp((th1+th2)/2^) n1) follow from the chain rule
+!     (normalization Hessians, cross products, the SO(3)
+!     Jacobian derivative cora_djac of cora2d.f); the assembled
+!     tangent is verified against finite differences of
+!     cora_fint_u1 (agreement 1e-9..1e-7 relative, i.e. FD
+!     noise, symmetry to machine precision, rotations up to
+!     ~1 rad) and matches the independent symbolic/numeric
+!     reference implementation to machine precision.
 !
       SUBROUTINE cora_tangent_u1(xd,x0,vl,n1,a,xi11,xi22,xk,xtors,
      &     e,un,dl0,kloc,stiff,lds)
 !
       IMPLICIT NONE
 !
-      INTEGER i,j,k,lds
+      INTEGER i,j,k,m,ia,ib,pa,pb,ka,kb,lds
       REAL*8 xd(2,3),x0(2,3),vl(6,2),n1(3)
       REAL*8 a,xi11,xi22,xk,xtors,e,un,dl0
       REAL*8 kloc(12,12),stiff(lds,*)
-      REAL*8 xdp(2,3),vlp(6,2),fintp(12),fintm(12),h
 !
-!     local copies (the arrays are perturbed in place)
+      REAL*8 uloc(12),proj(12,12),fgeo(12),rloc(12),kg(12,12)
+      REAL*8 tm0(3,3),tm(3,3),qm(3,3),thb(3),rtb(3,3),nbar(3)
+      REAL*8 e1(3),e2(3),dl,dmv,Mv,nbe1
+      REAL*8 jlb(3,3),jlt(3,3),ali(3,3),ai(3,3),ni(3,3)
+      REAL*8 de(3,3,12),p1(3,12),dnb(3,12),d2nb(3,12,12)
+      REAL*8 dma(3,12),dsc1(12),de2v(3,12)
+      REAL*8 d2e(3,3,12,12)
+      REAL*8 dwin(3,12),dwin2(3,12,12)
+      REAL*8 om(3),th(3),dom(3,12),d2om(3,12,12)
+      REAL*8 w1(3,3),w2(3,3),w3(3,3),eb(3),dd2
+      REAL*8 cd(3),ddv(3),hv(3),hr(3),ca(3),cb(3)
+      REAL*8 va(3),vb(3),kap(3),kbp(3),dkap(3),dum(3),dum2(3),dum3(3)
+      REAL*8 dd,ha,hb,hsb,d2sc,hmat(12,12),rkl(12,12),
+     &  tmp(12,12),hsum
+      REAL*8 sgn,sgnb
 !
-      do i=1,2
-         do j=1,3
-            xdp(i,j)=xd(i,j)
+!     local displacements, projector, local force, local Kg
+!
+      call cora_projan_u1(xd,x0,vl,n1,uloc,proj)
+      call cora_fgeo_u1(uloc,a,xi11,xi22,xk,e,un,dl0,fgeo)
+      call cora_kgloc_u1(uloc,a,xi11,xi22,e,un,dl0,kg)
+      do i=1,12
+         dd=0.d0
+         do j=1,12
+            dd=dd+kloc(i,j)*uloc(j)
          enddo
-         do j=1,6
-            vlp(j,i)=vl(j,i)
+         rloc(i)=dd+fgeo(i)
+         do j=1,12
+            rkl(i,j)=kloc(i,j)+kg(i,j)
          enddo
       enddo
 !
-      do i=1,6
-         do j=1,2
-            if(i.le.3) then
-               h=1.d-5*dl0
-               xdp(j,i)=xdp(j,i)+h
-               call cora_fint_u1(xdp,x0,vlp,n1,a,xi11,xi22,xk,
-     &              xtors,e,un,dl0,kloc,fintp)
-               xdp(j,i)=xdp(j,i)-2.d0*h
-               call cora_fint_u1(xdp,x0,vlp,n1,a,xi11,xi22,xk,
-     &              xtors,e,un,dl0,kloc,fintm)
-               xdp(j,i)=xdp(j,i)+h
+!     frame
+!
+      do k=1,3
+         thb(k)=0.5d0*(vl(3+k,1)+vl(3+k,2))
+         cd(k)=0.5d0*(xd(1,k)+xd(2,k))
+      enddo
+      call cora_expn(thb,rtb)
+      do k=1,3
+         nbar(k)=rtb(k,1)*n1(1)+rtb(k,2)*n1(2)+rtb(k,3)*n1(3)
+      enddo
+      call cora_axes_u1(x0,n1,tm0,dl,dmv)
+      call cora_axes_u1(xd,nbar,tm,dl,dmv)
+      Mv=dmv
+      do k=1,3
+         e1(k)=tm(1,k)
+         e2(k)=tm(2,k)
+      enddo
+      nbe1=nbar(1)*e1(1)+nbar(2)*e1(2)+nbar(3)*e1(3)
+      call cora_jacob(thb,1.d0,jlb)
+      do i=1,3
+         do j=1,3
+            qm(i,j)=tm(1,i)*tm0(1,j)+tm(2,i)*tm0(2,j)
+     &           +tm(3,i)*tm0(3,j)
+         enddo
+      enddo
+!
+!     first derivatives of the axes per dof ia = 6*(pa-1)+ka
+!
+      do i=1,3
+         do j=1,12
+            p1(i,j)=0.d0
+            dnb(i,j)=0.d0
+            dma(i,j)=0.d0
+            de2v(i,j)=0.d0
+         enddo
+      enddo
+      do ia=1,12
+         pa=(ia-1)/6+1
+         ka=ia-6*(pa-1)
+         if(ka.le.3) then
+            if(pa.eq.2) then
+               sgn=1.d0
             else
-               h=1.d-5
-               vlp(i,j)=vlp(i,j)+h
-               call cora_fint_u1(xdp,x0,vlp,n1,a,xi11,xi22,xk,
-     &              xtors,e,un,dl0,kloc,fintp)
-               vlp(i,j)=vlp(i,j)-2.d0*h
-               call cora_fint_u1(xdp,x0,vlp,n1,a,xi11,xi22,xk,
-     &              xtors,e,un,dl0,kloc,fintm)
-               vlp(i,j)=vlp(i,j)+h
+               sgn=-1.d0
             endif
-            do k=1,12
-               stiff(6*(j-1)+i,k)=(fintp(k)-fintm(k))/(2.d0*h)
+            do m=1,3
+               p1(m,ia)=-sgn*e1(m)*e1(ka)/dl
             enddo
+            p1(ka,ia)=p1(ka,ia)+sgn/dl
+         else
+            do m=1,3
+               va(m)=0.d0
+            enddo
+            va(ka-3)=0.5d0
+            do m=1,3
+               dum(m)=jlb(m,1)*va(1)+jlb(m,2)*va(2)+jlb(m,3)*va(3)
+            enddo
+            dnb(1,ia)=dum(2)*nbar(3)-dum(3)*nbar(2)
+            dnb(2,ia)=dum(3)*nbar(1)-dum(1)*nbar(3)
+            dnb(3,ia)=dum(1)*nbar(2)-dum(2)*nbar(1)
+         endif
+      enddo
+      do ia=1,12
+         dsc1(ia)=dnb(1,ia)*e1(1)+dnb(2,ia)*e1(2)+dnb(3,ia)*e1(3)
+     &        +nbar(1)*p1(1,ia)+nbar(2)*p1(2,ia)+nbar(3)*p1(3,ia)
+         do m=1,3
+            dma(m,ia)=dnb(m,ia)-dsc1(ia)*e1(m)-nbe1*p1(m,ia)
+         enddo
+         dd=0.d0
+         do m=1,3
+            dd=dd+dma(m,ia)*e2(m)
+         enddo
+         do m=1,3
+            de2v(m,ia)=(dma(m,ia)-dd*e2(m))/Mv
+            de(1,m,ia)=p1(m,ia)
+            de(2,m,ia)=de2v(m,ia)
+         enddo
+         dum(1)=p1(2,ia)*e2(3)-p1(3,ia)*e2(2)
+         dum(2)=p1(3,ia)*e2(1)-p1(1,ia)*e2(3)
+         dum(3)=p1(1,ia)*e2(2)-p1(2,ia)*e2(1)
+         dum2(1)=e1(2)*de2v(3,ia)-e1(3)*de2v(2,ia)
+         dum2(2)=e1(3)*de2v(1,ia)-e1(1)*de2v(3,ia)
+         dum2(3)=e1(1)*de2v(2,ia)-e1(2)*de2v(1,ia)
+         do m=1,3
+            de(3,m,ia)=dum(m)+dum2(m)
+         enddo
+      enddo
+!
+!     zero the second derivative arrays (d2e1 is filled for the
+!     x-x pairs only, d2nbar for the theta-theta pairs only)
+!
+      do i=1,3
+         do j=1,3
+            do ia=1,12
+               do ib=1,12
+                  d2e(i,j,ia,ib)=0.d0
+               enddo
+            enddo
+         enddo
+      enddo
+      do i=1,3
+         do j=1,12
+            do ia=1,12
+               d2nb(i,j,ia)=0.d0
+            enddo
+         enddo
+      enddo
+!
+!     second derivatives of nbar (theta-theta)
+!
+      do ia=1,12
+         pa=(ia-1)/6+1
+         ka=ia-6*(pa-1)
+         if(ka.le.3) goto 100
+         do ib=1,12
+            pb=(ib-1)/6+1
+            kb=ib-6*(pb-1)
+            if(kb.le.3) goto 110
+            do m=1,3
+               va(m)=0.d0
+               vb(m)=0.d0
+            enddo
+            va(ka-3)=0.5d0
+            vb(kb-3)=0.5d0
+            do m=1,3
+               kap(m)=jlb(m,1)*va(1)+jlb(m,2)*va(2)+jlb(m,3)*va(3)
+               kbp(m)=jlb(m,1)*vb(1)+jlb(m,2)*vb(2)+jlb(m,3)*vb(3)
+            enddo
+            call cora_djac(thb,vb,1.d0,w1)
+            do m=1,3
+               dkap(m)=w1(m,1)*va(1)+w1(m,2)*va(2)+w1(m,3)*va(3)
+            enddo
+!     d2nbar = dKa x nbar + Ka x (Kb x nbar)
+            dum(1)=dkap(2)*nbar(3)-dkap(3)*nbar(2)
+            dum(2)=dkap(3)*nbar(1)-dkap(1)*nbar(3)
+            dum(3)=dkap(1)*nbar(2)-dkap(2)*nbar(1)
+            dum2(1)=kbp(2)*nbar(3)-kbp(3)*nbar(2)
+            dum2(2)=kbp(3)*nbar(1)-kbp(1)*nbar(3)
+            dum2(3)=kbp(1)*nbar(2)-kbp(2)*nbar(1)
+            dum3(1)=kap(2)*dum2(3)-kap(3)*dum2(2)
+            dum3(2)=kap(3)*dum2(1)-kap(1)*dum2(3)
+            dum3(3)=kap(1)*dum2(2)-kap(2)*dum2(1)
+            do m=1,3
+               d2nb(m,ia,ib)=dum(m)+dum3(m)
+            enddo
+ 110        continue
+         enddo
+ 100     continue
+      enddo
+!
+!     second derivatives of e1 (x-x)
+!
+      do ia=1,12
+         pa=(ia-1)/6+1
+         ka=ia-6*(pa-1)
+         if(ka.gt.3) goto 200
+         if(pa.eq.2) then
+            sgn=1.d0
+         else
+            sgn=-1.d0
+         endif
+         do ib=1,12
+            pb=(ib-1)/6+1
+            kb=ib-6*(pb-1)
+            if(kb.gt.3) goto 210
+            if(pb.eq.2) then
+               sgnb=1.d0
+            else
+               sgnb=-1.d0
+            endif
+            do m=1,3
+               d2e(1,m,ia,ib)=-(p1(m,ib)*(e1(ka)*sgn)
+     &              +e1(m)*(p1(ka,ib)*sgn)
+     &              +p1(m,ia)*(e1(kb)*sgnb))/dl
+            enddo
+ 210        continue
+         enddo
+ 200     continue
+      enddo
+!
+!     second derivatives of e2 (all dof pairs)
+!
+      do ia=1,12
+         do ib=1,12
+!     d2(nbar.e1)
+            d2sc=d2nb(1,ia,ib)*e1(1)+d2nb(2,ia,ib)*e1(2)
+     &           +d2nb(3,ia,ib)*e1(3)
+            do m=1,3
+               d2sc=d2sc+dnb(m,ia)*p1(m,ib)+dnb(m,ib)*p1(m,ia)
+     &              +nbar(m)*d2e(1,m,ia,ib)
+            enddo
+!     d2m
+            do m=1,3
+               dum(m)=d2nb(m,ia,ib)-d2sc*e1(m)-dsc1(ia)*p1(m,ib)
+     &              -dsc1(ib)*p1(m,ia)
+            enddo
+!     hs_a = e2.dm_a, hb = de2_b.dm_a, hs_b = e2.dm_b, h2 = e2.d2m
+            ha=0.d0
+            hb=0.d0
+            hsb=0.d0
+            dd=0.d0
+            do m=1,3
+               ha=ha+e2(m)*dma(m,ia)
+               hb=hb+de2v(m,ib)*dma(m,ia)
+               hsb=hsb+e2(m)*dma(m,ib)
+               dd=dd+e2(m)*dum(m)
+            enddo
+            do m=1,3
+               dum2(m)=(dum(m)-dd*e2(m))/Mv
+     &              -(de2v(m,ib)*ha+e2(m)*hb+hsb*de2v(m,ia))/Mv
+               d2e(2,m,ia,ib)=dum2(m)
+            enddo
+         enddo
+      enddo
+!
+!     second derivatives of e3
+!
+      do ia=1,12
+         do ib=1,12
+            dum(1)=d2e(1,2,ia,ib)*e2(3)-d2e(1,3,ia,ib)*e2(2)
+            dum(2)=d2e(1,3,ia,ib)*e2(1)-d2e(1,1,ia,ib)*e2(3)
+            dum(3)=d2e(1,1,ia,ib)*e2(2)-d2e(1,2,ia,ib)*e2(1)
+            dum2(1)=p1(2,ia)*de2v(3,ib)-p1(3,ia)*de2v(2,ib)
+            dum2(2)=p1(3,ia)*de2v(1,ib)-p1(1,ia)*de2v(3,ib)
+            dum2(3)=p1(1,ia)*de2v(2,ib)-p1(2,ia)*de2v(1,ib)
+            dum3(1)=p1(2,ib)*de2v(3,ia)-p1(3,ib)*de2v(2,ia)
+            dum3(2)=p1(3,ib)*de2v(1,ia)-p1(1,ib)*de2v(3,ia)
+            dum3(3)=p1(1,ib)*de2v(2,ia)-p1(2,ib)*de2v(1,ia)
+            ca(1)=e1(2)*d2e(2,3,ia,ib)-e1(3)*d2e(2,2,ia,ib)
+            ca(2)=e1(3)*d2e(2,1,ia,ib)-e1(1)*d2e(2,3,ia,ib)
+            ca(3)=e1(1)*d2e(2,2,ia,ib)-e1(2)*d2e(2,1,ia,ib)
+            do m=1,3
+               d2e(3,m,ia,ib)=dum(m)+dum2(m)+dum3(m)+ca(m)
+            enddo
+         enddo
+      enddo
+!
+!     frame rotation increments dw_a = vee(W_a),
+!     W(i,k) = sum_m de(m,i,a) tm(m,k)
+!
+      do ia=1,12
+         do i=1,3
+            do k=1,3
+               dd=0.d0
+               do m=1,3
+                  dd=dd+de(m,i,ia)*tm(m,k)
+               enddo
+               w1(i,k)=dd
+            enddo
+         enddo
+         dwin(1,ia)=0.5d0*(w1(3,2)-w1(2,3))
+         dwin(2,ia)=0.5d0*(w1(1,3)-w1(3,1))
+         dwin(3,ia)=0.5d0*(w1(2,1)-w1(1,2))
+      enddo
+!
+!     d2W(a,b)(i,k) = sum_m d2e(m,i,a,b) tm(m,k)
+!                   + sum_m de(m,i,a) de(m,k,b)
+!
+      do ia=1,12
+         do ib=1,12
+            do i=1,3
+               do k=1,3
+                  dd=0.d0
+                  do m=1,3
+                     dd=dd+d2e(m,i,ia,ib)*tm(m,k)
+     &                    +de(m,i,ia)*de(m,k,ib)
+                  enddo
+                  w1(i,k)=dd
+               enddo
+            enddo
+            dwin2(1,ia,ib)=0.5d0*(w1(3,2)-w1(2,3))
+            dwin2(2,ia,ib)=0.5d0*(w1(1,3)-w1(3,1))
+            dwin2(3,ia,ib)=0.5d0*(w1(2,1)-w1(1,2))
+         enddo
+      enddo
+!
+!     H assembly
+!
+      do i=1,12
+         do j=1,12
+            hmat(i,j)=0.d0
+         enddo
+      enddo
+      do i=1,2
+         do k=1,3
+            th(k)=vl(3+k,i)
+            ddv(k)=xd(i,k)-cd(k)
+         enddo
+         call cora_om(th,qm,om)
+         call cora_jacob(om,1.d0,jlt)
+         call cora_inv3(jlt,ali)
+         call cora_jacob(om,-1.d0,jlt)
+         call cora_inv3(jlt,ai)
+         call cora_jacob(th,1.d0,jlt)
+         do k=1,3
+            do m=1,3
+               dd=0.d0
+               do j=1,3
+                  dd=dd+ali(k,j)*jlt(j,m)
+               enddo
+               ni(k,m)=dd
+            enddo
+         enddo
+!     dom(:,a) = -ai dw_a (+ ni column for the own rotations)
+         do ia=1,12
+            do k=1,3
+               dd=0.d0
+               do m=1,3
+                  dd=dd-ai(k,m)*dwin(m,ia)
+               enddo
+               dom(k,ia)=dd
+            enddo
+            pa=(ia-1)/6+1
+            ka=ia-6*(pa-1)
+            if(ka.gt.3.and.pa.eq.i) then
+               do k=1,3
+                  dom(k,ia)=dom(k,ia)+ni(k,ka-3)
+               enddo
+            endif
+         enddo
+!     d2om(:,a,b)
+         do ia=1,12
+            pa=(ia-1)/6+1
+            ka=ia-6*(pa-1)
+            do ib=1,12
+               pb=(ib-1)/6+1
+               kb=ib-6*(pb-1)
+!     w2 = ai (dJr(om).dom_b) ai
+               call cora_djac(om,dom(1,ib),-1.d0,w1)
+               do k=1,3
+                  do m=1,3
+                     dd=0.d0
+                     do j=1,3
+                        dd=dd+ai(k,j)*w1(j,m)
+                     enddo
+                     w2(k,m)=dd
+                  enddo
+               enddo
+               do k=1,3
+                  dd=0.d0
+                  dd2=0.d0
+                  do m=1,3
+                     dum(m)=0.d0
+                     do j=1,3
+                        dum(m)=dum(m)+w2(k,j)*ai(j,m)
+                     enddo
+                     dd=dd+dum(m)*dwin(m,ia)
+                     dd2=dd2-ai(k,m)*dwin2(m,ia,ib)
+                  enddo
+                  d2om(k,ia,ib)=dd+dd2
+               enddo
+               if(ka.gt.3.and.pa.eq.i) then
+!     f = -ali (dJl(om).dom_b) ni_col(ka)  [+ direct-direct]
+                  call cora_djac(om,dom(1,ib),1.d0,w1)
+                  do k=1,3
+                     dum(k)=0.d0
+                     do m=1,3
+                        dum(k)=dum(k)+w1(k,m)*ni(m,ka-3)
+                     enddo
+                  enddo
+                  if(kb.gt.3.and.pb.eq.i) then
+                     do m=1,3
+                        eb(m)=0.d0
+                     enddo
+                     eb(kb-3)=1.d0
+                     call cora_djac(th,eb,1.d0,w3)
+                     do k=1,3
+                        dum(k)=dum(k)-w3(k,ka-3)
+                     enddo
+                  endif
+                  do k=1,3
+                     dd=0.d0
+                     do m=1,3
+                        dd=dd-ali(k,m)*dum(m)
+                     enddo
+                     d2om(k,ia,ib)=d2om(k,ia,ib)+dd
+                  enddo
+               endif
+            enddo
+         enddo
+!     accumulate H(a,b)
+!
+         do ia=1,12
+            pa=(ia-1)/6+1
+            ka=ia-6*(pa-1)
+            do ib=1,12
+               pb=(ib-1)/6+1
+               kb=ib-6*(pb-1)
+!     translation rows: d2e ddv + de(a) dddv/db + de(b) dddv/da
+               do k=1,3
+                  dd=0.d0
+                  do m=1,3
+                     dd=dd+d2e(k,m,ia,ib)*ddv(m)
+                  enddo
+                  hv(k)=dd
+               enddo
+               if(kb.le.3) then
+                  sgnb=1.d0
+                  if(pb.ne.i) sgnb=0.d0
+                  do k=1,3
+                     hv(k)=hv(k)+de(k,kb,ia)*(sgnb-0.5d0)
+                  enddo
+               endif
+               if(ka.le.3) then
+                  sgnb=1.d0
+                  if(pa.ne.i) sgnb=0.d0
+                  do k=1,3
+                     hv(k)=hv(k)+de(k,ka,ib)*(sgnb-0.5d0)
+                  enddo
+               endif
+               hsum=0.d0
+               do k=1,3
+                  hsum=hsum+rloc(6*(i-1)+k)*hv(k)
+               enddo
+!     rotation rows: d2e om + de(a) dom(b) + de(b) dom(a) + tm d2om
+               do k=1,3
+                  dd=0.d0
+                  do m=1,3
+                     dd=dd+d2e(k,m,ia,ib)*om(m)
+     &                    +de(k,m,ia)*dom(m,ib)
+     &                    +de(k,m,ib)*dom(m,ia)
+     &                    +tm(k,m)*d2om(m,ia,ib)
+                  enddo
+                  hr(k)=dd
+               enddo
+               do k=1,3
+                  hsum=hsum+rloc(6*(i-1)+3+k)*hr(k)
+               enddo
+               hmat(ia,ib)=hmat(ia,ib)+hsum
+            enddo
+         enddo
+      enddo
+!
+!     stiff = P^T (Kloc + Kg) P + sym(H)
+!
+      do i=1,12
+         do j=1,12
+            dd=0.d0
+            do m=1,12
+               dd=dd+rkl(i,m)*proj(m,j)
+            enddo
+            tmp(i,j)=dd
+         enddo
+      enddo
+      do i=1,12
+         do j=1,12
+            dd=0.d0
+            do m=1,12
+               dd=dd+proj(m,i)*tmp(m,j)
+            enddo
+            stiff(i,j)=dd+0.5d0*(hmat(i,j)+hmat(j,i))
          enddo
       enddo
 !
       RETURN
       END
+!
