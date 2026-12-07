@@ -1,62 +1,268 @@
 %PDF-1.4
 1 0 obj
-<< /Type /Catalog /Pages 2 0 R >>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 2 0 obj
-<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
 endobj
 3 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
-endobj
-4 0 obj
-<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
-endobj
-5 0 obj
-<< /Length 1742 >>
+<< /Length 13283 >>
 stream
-BT /F1 11 Tf 50 780 Td 14 TL
-(UM7/UM6 user elements: NLGEOM and plasticity validation report) Tj T*
-(Branch vibe/um7-eas-4e9ef1 \(PR #4\) - 2026-12-06) Tj T*
-() Tj T*
-(Suite: test/um4/run.py 52/52 PASS locally \(built ccx\).) Tj T*
-() Tj T*
-(NLGEOM \(cantilever L=8, 16x2x2 hex, tip disp\):) Tj T*
-(  tip uz, P=1 force:  UM7 -2.2904 \(linear -2.3857\), C3D8 -1.7125 \(-1.7950\)) Tj T*
-(  tip ux shortening, disp -2/-4/-6:) Tj T*
-(    C3D8 NLGEOM \(TL\):  -0.2973 / -1.2242 / -3.1049) Tj T*
-(    UM7 UL-pure:       -0.5634 / -2.0879 / -4.4944) Tj T*
-(  -> UL-pure already ~1.9x off at 0.25L; ueg=v-vold variant breaks) Tj T*
-(     axial coupling \(ux=0\). Corotational-with-tracking \(US45 3D port\)) Tj T*
-(     is the planned fix. State conflict: plastic vars occupy) Tj T*
-(     xstate\(1..7,gp\); rotation quaternions must go to xstate\(8..39\),) Tj T*
-(     *DEPVAR 39, without touching 1..7 \(read by extrapolate_um67\).) Tj T*
-() Tj T*
-(Plasticity vs S8R references:) Tj T*
-(  tension eps=6%:  UM7/S8R SXX = 14.5455 / 14.5449 \(closed form J2\)) Tj T*
-(  bending -0.7:    UM7 -0.26373 vs S8R -0.21715 \(ratio 0.8234\)) Tj T*
-(  tube torsion T=0.5: S8R twist 0.14829 \(elastic analytic 0.0207\)) Tj T*
-(  UM7 plastic torsion on curved tube stalls at yield front \(T~0.35\)) Tj T*
-(  - v1 design limit \(ANS + layered flow on curved geometry\).) Tj T*
-() Tj T*
-(Root causes fixed: inverted iperturb guard \(fab7963\); deck *STATIC) Tj T*
-(min>=initial forbidding cutback \(45aa01f\); tangent already at current) Tj T*
-(state via nonlingeo.c:2252 vold=v \(4392c70\).) Tj T*
-() Tj T*
-(Next: UM7 3D corotational with state tracking; US45 port to UM4/UM5;) Tj T*
-(UM6 NLGEOM on curved; solid shaft T_p=4/3 T_y; Lame cylinder vs S8R.) Tj T*
+BT
+/F2 16 Tf
+50 780 Td
+(UM4-UM7 user elements: NLGEOM + plasticity report \(2026-12-06\)) Tj
+0 -28 Td
+/F1 10 Tf
+(Branch vibe/um7-eas-4e9ef1 \(PR #4\). All numbers from test/um4/run.py \(70/70 PASS\).) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(== NLGEOM modes \(shipped, validated\) ==) Tj
+0 -13 Td
+(UM6/UM7 \(3D solids\): TL Green-Lagrange, E=0.5\(F^T F-I\), PK2, X0=co, u=v \(um7_bmat_gl,) Tj
+0 -13 Td
+(  icora on iperturb\(2\)=1, K_geo in tangent\). Same measure as native C3D8 / Unical) Tj
+0 -13 Td
+(  solid-shells \(Liguori/Zucco/Madeo 2024, Magisano et al. 2018\): no corotational) Tj
+0 -13 Td
+(  frame needed for solids. Single-frame corotational on UM7 was tested and rejected) Tj
+0 -13 Td
+(  \(filters intra-element bending: uz -0.147 vs -2.386 linear\).) Tj
+0 -13 Td
+(UM4/UM5 \(shells\): corotational \(cora2d, US45 engine\), flat AND warped elastic paths.) Tj
+0 -13 Td
+(  Pure corotational \(no quaternion state tracking\): no xstate conflict with the) Tj
+0 -13 Td
+(  UM5 plastic state. Warped path: covariant stiffness on the reference geometry in) Tj
+0 -13 Td
+(  the cora local frame \(um4w_rotxnav rotates the shared directors\).) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(== NLGEOM validation vs native ==) Tj
+0 -13 Td
+(Cantilever hex L=8, P=1:      UM6=UM7 uz -1.71252   vs C3D8 NLGEOM -1.71254) Tj
+0 -13 Td
+(Cantilever hex, tip disp -6 \(0.75L\): UM7 ux -3.10491 vs C3D8 -3.10489) Tj
+0 -13 Td
+(Arch 90deg solid \(UM6=UM7=C3D8\): tip uy -0.54961 \(exact match\)) Tj
+0 -13 Td
+(Strip shell L=8, P=-1:  UM4=UM5 uz -5.98995  vs S8R -5.97916 \(0.2%\)) Tj
+0 -13 Td
+(Strip shell, tip uz=-6 \(0.75L\): UM4=UM5 ux -3.52431 vs S8R -3.55014 \(0.7%\)) Tj
+0 -13 Td
+(Arch shell 90deg R=4, P=-0.2 \(warped\): UM4=UM5 uy -1.16562 vs S8R -1.11053 \(5%\)) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(== Plasticity benchmarks ==) Tj
+0 -13 Td
+(Uniaxial J2 bar eps=6%: UM6/UM7 RFx 1.45455, SXX 14.5455 \(closed form 14.5455\), S8R 14.545) Tj
+0 -13 Td
+(Plastic bending strip \(disp -0.7\): UM7 mid uz -0.26373 vs S8R -0.21715 \(ratio 0.8234\)) Tj
+0 -13 Td
+(Plastic+NLGEOM flat bending \(UM7 TL-GL\): converges, mid uz -0.26373 = linear-geom value) Tj
+0 -13 Td
+(Plastic torsion tube \(S8R ref\): twist 0.14829 at T=0.5 \(elastic analytic 0.0207\)) Tj
+0 -13 Td
+(Solid shaft torsion theta=0.2: UM6=UM7=C3D8 T=11.9744; analytic T\(theta\)=20.898,) Tj
+0 -13 Td
+(  T_p=4/3 T_y=20.944 NOT reached \(hex torsion locking; element-vs-element exact\)) Tj
+0 -13 Td
+(Lame elastoplastic cylinder p=2.6 \(a=0.07,b=0.09, sy=10\): UM6 7.14564e-4,) Tj
+0 -13 Td
+(  UM7 7.14886e-4, C3D8 7.14556e-4 \(match to 4 digits\); analytic Hill 8.516e-4) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(== Known limits \(documented\) ==) Tj
+0 -13 Td
+(- UM4/UM5 plastic+NLGEOM: not yet supported \(cora_fint is elastic-only K*u; needs) Tj
+0 -13 Td
+(  the layered plastic fint projected with P\) - errors out by design.) Tj
+0 -13 Td
+(- UM6/UM7 plastic on curved membrane at high load stalls at the yield front) Tj
+0 -13 Td
+(  \(B2b ~22%, tube torsion T~T_y\) - v1 design limit.) Tj
+0 -13 Td
+(- UM6 membrane-locks on faceted curved \(Cook 8.53 vs 22.44\); UM7 ANS fixes it \(22.52\).) Tj
+0 -13 Td
+(- UM4/UM5 *DLOAD face pressure does not reach user elements: use radial *CLOAD) Tj
+0 -13 Td
+(  \(see UM4_CONVENTIONS.md sec.16\).) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(== run.py summary ==) Tj
+0 -13 Td
+(70/70 cases PASS \(CCX=/workspace/github__rugge88__calculix/build/CalculiX\)) Tj
+0 -13 Td
+() Tj
+0 -13 Td
+(Cook N=2 tip uy                                      11.437         11.729 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Cook N=4 tip uy                                      18.101         18.266 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Cook N=8 tip uy                                      22.006         22.075 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Cook N=16 tip uy                                      23.41          23.43 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Cook N=32 tip uy                                     23.812         23.818 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Clamped plate N=8 max w                           0.0015802      0.0015802 Kirchhoff analytic 1.575e-3 \(t/L=0.01\) PASS) Tj
+0 -13 Td
+(Straight strip N=32 tip uz                            -15.5        -15.503 beam theory PL^3/\(3EI\)               PASS) Tj
+0 -13 Td
+(Curved strip N=32 tip uy                             -2.123        -2.3866 ASDShellQ4 \(OpenSees\) N=64 converged PASS) Tj
+0 -13 Td
+(Torsion strip N=32x4 tip twist                      0.60153        0.60153 ML/\(GJ\) = 0.640 \(St. Venant; end effects ~6%\) PASS) Tj
+0 -13 Td
+(Cyl in torsion N=16x32 tip twist                    0.32138        0.31831 TL/\(GJ\), J=2*pi*R^3*t \(Bredt\)        PASS) Tj
+0 -13 Td
+(Clamped cyl t=0.01 max radial u                    0.013396          0.012 cross-element window \(UM4/UM4C/US45/S8\) PASS) Tj
+0 -13 Td
+(Cantilever strip N=32x2 freq mode 1                 0.32155          0.321 beam theory \(1.875\)^2*sqrt\(EI/\(rho*A*L^4\)\) PASS) Tj
+0 -13 Td
+(Curved strip N=32x2 freq mode 1                     0.32105          0.321 beam theory \(1.875\)^2*sqrt\(EI/\(rho*A*L^4\)\) PASS) Tj
+0 -13 Td
+(Pressurized cyl N=16x32 mid radial u_r             0.009952           0.01 membrane analytic \(pR^2/\(Et\)\)        PASS) Tj
+0 -13 Td
+(Pressurized cyl N=16x32 mid sigma_theta              9.9516             10 membrane analytic \(pR/t\)             PASS) Tj
+0 -13 Td
+(Pressurized cyl N=16x32 mid eps_theta             0.0099516           0.01 membrane analytic \(pR/\(Et\)\)          PASS) Tj
+0 -13 Td
+(Pressurized cyl N=16x32 mid eps_z                -0.0029855         -0.003 membrane analytic \(-nu*pR/\(Et\)\)      PASS) Tj
+0 -13 Td
+(Cyl in torsion N=16x32 mid tau                      -160.17        -159.15 Bredt T/\(2*pi*R^2*t\)                 PASS) Tj
+0 -13 Td
+(Cyl in torsion N=16x32 mid gamma                   -0.32035       -0.31831 Bredt tau/G                          PASS) Tj
+0 -13 Td
+(Pressurized cyl N=16x32 mid sigma_z             -4.5858e-05              0 0 \(open ends\)                        PASS) Tj
+0 -13 Td
+(Clamped cyl t=0.001 max radial u \(bounded\)          0.32586           0.33 ASDShellQ4 N=16 \(same oscillation, 0.91\) PASS) Tj
+0 -13 Td
+(Plastic bending thin: S8/UM4 mid-span uz ratio         1.0323              1 native S8 \(3D J2\), same deck, L/t = 100 PASS) Tj
+0 -13 Td
+(Pressurized cyl \(elpl path\) N=16x32 mid radial u_r       0.009952           0.01 membrane analytic \(pR^2/\(Et\)\), plastic path PASS) Tj
+0 -13 Td
+(Pressurized cyl \(elpl path\) N=16x32 mid sigma_theta         9.9516             10 membrane analytic \(pR/t\), plastic path PASS) Tj
+0 -13 Td
+(Pressurized cyl \(elpl path\) N=16x32 mid eps_theta      0.0099516           0.01 membrane analytic \(pR/\(Et\)\), plastic path PASS) Tj
+0 -13 Td
+(Plastic strip N=32x4 tip force plateau          -2.5901e-05       -2.5e-05 plastic limit Mp/L = sigma_y*b*t^2/\(4L\) PASS) Tj
+0 -13 Td
+(Cook N=16 tip uy \(UM5\)                                23.41          23.43 Ko/Lee/Bathe 2016, Table 1 \(MITC4+\)  PASS) Tj
+0 -13 Td
+(Straight strip N=32 tip uz \(UM5\)                      -15.5        -15.503 beam theory PL^3/\(3EI\)               PASS) Tj
+0 -13 Td
+(Plastic strip N=32x4 tip force plateau \(UM5\)    -2.7597e-05       -2.5e-05 plastic limit Mp/L = sigma_y*b*t^2/\(4L\) PASS) Tj
+0 -13 Td
+(Plastic bending thin: S8/UM5 mid-span uz ratio          1.036              1 native S8 \(3D J2\), same deck, L/t = 100 PASS) Tj
+0 -13 Td
+(Thick pressurized cylinder mid u_r \(UM5\)          0.0057687       0.005962 native S8 5.962e-03 \(C3D20: 4.680e-03\) PASS) Tj
+0 -13 Td
+(Uniaxial bar UM6: RFx at eps=6%                      1.4545         1.4546 3D J2 flow theory, closed form sigma*A PASS) Tj
+0 -13 Td
+(Thick pressurized cylinder mid u_r \(UM6\)         0.00057691      0.0005769 native C3D8 same mesh 5.769e-04 \(S8 shell: 5.962e-03, C3D20: 4.680e-03\) PASS) Tj
+0 -13 Td
+(Cook N=16 tip uy \(UM6, trilinear\)                     22.49          22.49 native C3D8 same deck 22.49 \(C3D8I: 22.44; MITC4+: 23.43\) PASS) Tj
+0 -13 Td
+(Cook N=16 tip uy \(UM7, MITC4+ membrane\)              22.517          22.44 native C3D8I \(incompatible modes\) 22.44; UM6 = C3D8 22.49 PASS) Tj
+0 -13 Td
+(Thick pressurized cylinder mid u_r \(UM7\)         0.00057706      0.0005769 native C3D8 same mesh 5.769e-04 \(planar elements: ANS = compatible\) PASS) Tj
+0 -13 Td
+(Lame plast cyl p=2.6 mid u_r \(C3D8\)              0.00071456     0.00071456 native C3D8; analytic Hill 8.516e-4 \(coarse radial mesh underestimates plastic front\) PASS) Tj
+0 -13 Td
+(Lame plast cyl p=2.6 mid u_r \(UM6\)               0.00071456     0.00071456 UM6 = C3D8 to 4 digits \(7.14564e-4 vs 7.14556e-4\) PASS) Tj
+0 -13 Td
+(Lame plast cyl p=2.6 mid u_r \(UM7\)               0.00071489     0.00071489 UM7 = C3D8 to 4 digits \(7.14886e-4 vs 7.14556e-4\) PASS) Tj
+0 -13 Td
+(Cook N=16 rot30 tip u.d \(UM7, warped path\)           22.517         22.517 flat-path Cook UM7 22.5174 \(rotation invariance\) PASS) Tj
+0 -13 Td
+(Uniaxial bar UM7: RFx at eps=6%                      1.4545         1.4546 3D J2 flow theory, closed form sigma*A PASS) Tj
+0 -13 Td
+(Uniaxial bar UM7: nodal SXX \(frd extrapolation\)         14.546         14.546 3D J2 flow theory at eps=6%, uniform PASS) Tj
+0 -13 Td
+(Uniaxial bar UM7: nodal EXX \(frd extrapolation\)           0.06           0.06 imposed tip displacement / L         PASS) Tj
+0 -13 Td
+(Cantilever NLGEOM tip uz \(UM7\)                      -1.7125        -1.7125 UM7 TL Green-Lagrange; C3D8 NLGEOM -1.71254 \(match\) PASS) Tj
+0 -13 Td
+(Cantilever linear tip uz \(UM7\)                      -2.3857        -2.3857 beam theory PL^3/\(3EI\) = -2.048 + shear/mesh PASS) Tj
+0 -13 Td
+(Cantilever NLGEOM tip uz \(UM6\)                      -1.7125        -1.7125 UM6 TL Green-Lagrange; C3D8 NLGEOM -1.71254 \(match\) PASS) Tj
+0 -13 Td
+(Cantilever NLGEOM tip uz \(C3D8\)                     -1.7125        -1.7125 C3D8 linear -1.79500 \(native NLGEOM reference\) PASS) Tj
+0 -13 Td
+(Uniaxial S8R: SXX at eps=6%                          14.545         14.546 3D J2 flow theory; UM7 bar 14.5455   PASS) Tj
+0 -13 Td
+(Plastic bending thin: S8R mid-span uz              -0.21715       -0.21715 native S8R elastoplastic \(same deck as bendpl_s8\) PASS) Tj
+0 -13 Td
+(Plastic bending thin: S8R/UM7 mid-span uz ratio         0.8234         0.8234 native S8R -0.21715; UM7 -0.26373    PASS) Tj
+0 -13 Td
+(Plastic bending thin: UM7 mid-span uz              -0.26373       -0.26373 UM7 solid, converged \(deck *STATIC fixed\) PASS) Tj
+0 -13 Td
+(Plastic torsion tube \(S8R\) tip twist T=0.5          0.14829        0.14829 native S8R elastoplastic \(elastic analytic 0.0207\) PASS) Tj
+0 -13 Td
+(Solid shaft plast torsion theta=0.2 T \(C3D8\)         11.974         11.974 native C3D8; analytic T_p=20.944=4/3 T_y not reached \(hex torsion locking\), T_y=15.708 PASS) Tj
+0 -13 Td
+(Solid shaft plast torsion theta=0.2 T \(UM7\)          11.974         11.974 UM7 = C3D8 exact \(11.9744\); vs analytic 20.898 PASS) Tj
+0 -13 Td
+(Solid shaft plast torsion theta=0.2 T \(UM6\)          11.974         11.974 UM6 = C3D8 exact \(11.9744\); vs analytic 20.898 PASS) Tj
+0 -13 Td
+(Cantilever big rot NLGEOM tip ux \(C3D8\)             -3.1049        -3.1049 native C3D8 NLGEOM \(TL Green-Lagrange\) PASS) Tj
+0 -13 Td
+(Cantilever big rot NLGEOM tip ux \(UM7\)              -3.1049        -3.1049 UM7 TL Green-Lagrange; C3D8 -3.10489 \(match\) PASS) Tj
+0 -13 Td
+(Cantilever big rot linear tip ux \(UM7\)           4.4602e-17              0 linear: no axial shortening          PASS) Tj
+0 -13 Td
+(Arch NLGEOM tip uy \(C3D8\)                          -0.54961       -0.54961 native C3D8 NLGEOM, curved arch      PASS) Tj
+0 -13 Td
+(Arch NLGEOM tip uy \(UM6\)                           -0.54961       -0.54961 UM6 TL Green-Lagrange; C3D8 -0.54961 \(match\) PASS) Tj
+0 -13 Td
+(Arch NLGEOM tip uy \(UM7\)                           -0.54961       -0.54961 UM7 TL Green-Lagrange; C3D8 -0.54961 \(match\) PASS) Tj
+0 -13 Td
+(Strip NLGEOM P=-1 tip uz \(S8R\)                      -5.9792        -5.9792 native S8R NLGEOM \(corotational\)     PASS) Tj
+0 -13 Td
+(Strip NLGEOM P=-1 tip uz \(UM4\)                      -5.9899          -5.99 UM4 corotational \(cora2d\); S8R -5.979 \(0.2%\) PASS) Tj
+0 -13 Td
+(Strip NLGEOM P=-1 tip uz \(UM5\)                      -5.9899          -5.99 UM5 corotational \(cora2d\); S8R -5.979 \(0.2%\) PASS) Tj
+0 -13 Td
+(Strip big rot NLGEOM uz=-6 tip ux \(S8R\)             -3.5501        -3.5501 native S8R NLGEOM at 0.75L imposed   PASS) Tj
+0 -13 Td
+(Strip big rot NLGEOM uz=-6 tip ux \(UM4\)             -3.5243        -3.5243 UM4 corotational; S8R -3.550 \(0.7%\)  PASS) Tj
+0 -13 Td
+(Strip big rot NLGEOM uz=-6 tip ux \(UM5\)             -3.5243        -3.5243 UM5 corotational; S8R -3.550 \(0.7%\)  PASS) Tj
+0 -13 Td
+(Arch shell NLGEOM P=-0.2 tip uy \(S8R\)               -1.1105        -1.1105 native S8R NLGEOM, curved arch shell PASS) Tj
+0 -13 Td
+(Arch shell NLGEOM P=-0.2 tip uy \(UM4\)               -1.1656        -1.1656 UM4 warped corotational; S8R -1.11053 \(5%\) PASS) Tj
+0 -13 Td
+(Arch shell NLGEOM P=-0.2 tip uy \(UM5\)               -1.1656        -1.1656 UM5 warped corotational; S8R -1.11053 \(5%\) PASS) Tj
+0 -13 Td
 ET
 endstream
 endobj
+4 0 obj
+<< /Type /Page /Parent 3 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 1 0 R /F2 2 0 R >> >> /Contents 3 0 R >>
+endobj
+5 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+6 0 obj
+<< /Type /Catalog /Pages 5 0 R >>
+endobj
 xref
-0 6
+0 7
 0000000000 65535 f 
 0000000009 00000 n 
-0000000058 00000 n 
-0000000115 00000 n 
-0000000241 00000 n 
-0000000309 00000 n 
+0000000079 00000 n 
+0000000154 00000 n 
+0000013490 00000 n 
+0000013626 00000 n 
+0000013683 00000 n 
 trailer
-<< /Size 6 /Root 1 0 R >>
+<< /Size 7 /Root 6 0 R >>
 startxref
-2103
+13732
 %%EOF
