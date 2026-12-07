@@ -1027,27 +1027,27 @@ case("Raasch hook tip uy (UM5)", "raasch_um5.inp",
 # clamped q_L=11.257 M_p/a^2 -> P_L=2.2103. Cases at 80%/65% of P_L.
 case("Plate SS plastic 0.8 P_L center uz (S8R)", "plate_ss_s8r.inp",
      lambda w: strip_tip(w, "plate_ss_s8r.inp", 2),
-     2.08532, "native S8R; analytic P_L=1.1781 (q_L=6M_p/a^2)", 0.06)
+     1.94157, "native S8R; analytic P_L=1.1781 (q_L=6M_p/a^2)", 0.06)
 
 case("Plate SS plastic 0.8 P_L center uz (UM4)", "plate_ss_um4.inp",
      lambda w: strip_tip(w, "plate_ss_um4.inp", 2),
-     2.22512, "UM4 vs S8R 2.08532 (+6.7%)", 0.10)
+     2.07882, "UM4 vs S8R 1.94157 (+7.1%)", 0.10)
 
 case("Plate SS plastic 0.8 P_L center uz (UM5)", "plate_ss_um5.inp",
      lambda w: strip_tip(w, "plate_ss_um5.inp", 2),
-     2.19240, "UM5 vs S8R 2.08532 (+5.1%)", 0.10)
+     2.04922, "UM5 vs S8R 1.94157 (+5.5%)", 0.10)
 
 case("Plate clamped plastic 0.65 P_L center uz (S8R)", "plate_cl_s8r.inp",
      lambda w: strip_tip(w, "plate_cl_s8r.inp", 2),
-     3.06863, "native S8R; analytic P_L=2.2103 (q_L=11.257M_p/a^2)", 0.08)
+     1.22538, "native S8R; analytic P_L=2.2103 (q_L=11.257M_p/a^2)", 0.06)
 
 case("Plate clamped plastic 0.65 P_L center uz (UM4)", "plate_cl_um4.inp",
      lambda w: strip_tip(w, "plate_cl_um4.inp", 2),
-     2.72319, "UM4 vs S8R 3.06863 (-11%; S8R over-soft in clamped bending)", 0.15)
+     1.22594, "UM4 vs S8R 1.22538 (+0.04%)", 0.06)
 
 case("Plate clamped plastic 0.65 P_L center uz (UM5)", "plate_cl_um5.inp",
      lambda w: strip_tip(w, "plate_cl_um5.inp", 2),
-     2.63298, "UM5 vs S8R 3.06863 (-14%)", 0.15)
+     1.21111, "UM5 vs S8R 1.22538 (-1.2%)", 0.06)
 
 # Raasch hook ELASTOPLASTIC (warped plastic path): same hook deck with
 # *PLASTIC sy=45->135 @ ep=0.1 and tip shear 10 lbf (1 lbf gives only

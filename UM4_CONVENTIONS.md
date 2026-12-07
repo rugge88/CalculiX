@@ -435,10 +435,25 @@ One convention for every user element, no per-element hacks:
   uniform load as lumped nodal *CLOAD (*DLOAD does not reach user
   elements). Analytic limit loads (von Mises, small deflection):
   SS q_L=6 M_p/a^2 (P_L=1.1781), clamped q_L=11.257 M_p/a^2
-  (P_L=2.2103). At 0.80 P_L (SS): center uz S8R 2.08532, UM4 2.22512
-  (+6.7%), UM5 2.19240 (+5.1%). At 0.65 P_L (clamped): S8R 3.06863,
-  UM4 2.72319 (-11%), UM5 2.63298 (-14%) - S8R is over-soft in clamped
-  bending (documented element difference). Decks plate_ss_*/plate_cl_*.
+  (P_L=2.2103). At 0.80 P_L (SS): center uz S8R 1.94157, UM4 2.07882
+  (+7.1%), UM5 2.04922 (+5.5%). At 0.65 P_L (clamped): S8R 1.22538,
+  UM4 1.22594 (+0.04%), UM5 1.21111 (-1.2%). Decks plate_ss_*/plate_cl_*
+  (Cartesian mesh clipped to the circle, outer node ring snapped onto
+  r=a AND constrained - a jagged boundary with free edge nodes makes
+  the plate spuriously soft, e.g. clamped case 3x off elastic
+  analytic; that was a model bug, not an element issue).
+- Convergence checks on the SS plate (perfect plasticity sy=100,
+  N=40 mesh): elastic small load P=0.1 -> uz S8R/UM4 agree within
+  ~1% and converge to the analytic w=q a^4(5+nu)/(64D(1+nu))=0.17714
+  from above with mesh refinement (+7% at N=52, boundary-limited).
+  Imposed center uz, reaction P(uz): S8R/UM4/UM5 within ~1-2% at
+  every level (0.614/1.221/1.779/2.298/2.805/3.308 at uz=0.5..3.0);
+  at moderate deflection uz~1 the load ~1.21 vs analytic small-defl
+  P_L=1.178 (within ~3%; at uz/a~1+ membrane action raises capacity
+  above the small-deflection limit load - expected physics, not an
+  error). At imposed LOAD = 1.00 P_L with perfect plasticity UM4/UM5
+  do not converge (singular tangent at the limit load - consistent
+  with the analytic limit load), S8R converges slightly above it.
 - Raasch hook elastoplastic (warped plastic path): same hook deck,
   *PLASTIC sy=45->135 @ ep=0.1, tip shear 10 lbf (1 lbf gives only
   ~5 psi, below yield). Tip uy: C3D8I 32.93282, UM4 33.66499,
