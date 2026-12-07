@@ -1954,3 +1954,614 @@ c       degenerate: elastic tangent
       call cora_fintp(xgd,xg0,vl6,nope,r0,0,floc,fngp,fint)
       return
       end
+      subroutine um4pl_fintgN_warped(X,Vn,h,ueg,E,un,Qs,mitcmem,plicon,
+     &     nplicon,npmat_,ntmat_,imat,fint,fngp)
+      implicit none
+      integer npmat_,ntmat_,imat
+      real*8 X(4,3),Vn(4,3),h,ueg(24),E,un,Qs(2,2)
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      integer nplicon(0:ntmat_,*)
+      real*8 fint(24),fngp(3,4)
+      logical mitcmem
+      real*8 Nrs(4),dNr(4),dNs(4),g1(3),g2(3),c(3),nrm(3)
+      real*8 e1l(3),e2l(3),e3l(3),Aq(3,3),Bq(3,3),Ainv(3,3),det
+      real*8 gam(4),ET(3,12,4),Eab12(3,12),EmemW(3,24)
+      real*8 Eb1(3,24),Eb2(3,24),Bsw(2,24),Bt(3,24),Qm(3,3)
+      real*8 Tm(3,3),epsl(3),sig(3),cov(3),gp(2),dd,detJ2,kdmax
+      real*8 ga1,ga2,gb1,gb2,q1,q2,q3,tk,wk,dshear(2),kdiag(24)
+     &     ,Tmc(3,3),TmcI(3,3),TmI(3,3),covadd(3),sigc(3)
+     &     ,g6(6),qc(3),N2(4),dN2r(4),dN2s(4),Jm2(2,2),invJm2(2,2)
+     &     ,detJm2,detinvJm2,dNx2(4),dNy2(4),dtt
+      integer kp
+      real*8 tl(5),wl(5)
+      integer i,j,kk,l,n,m,ii,jj,it
+!
+      if(mitcmem) then
+        call um4_center(X,gam)
+        call um4_tri_et(X,gam,ET)
+      endif
+!
+      tl(1)=-1.d0
+      tl(2)=-0.5d0
+      tl(3)=0.d0
+      tl(4)=+0.5d0
+      tl(5)=+1.d0
+      wl(1)=1.d0/6.d0
+      wl(2)=4.d0/6.d0
+      wl(3)=2.d0/6.d0
+      wl(4)=4.d0/6.d0
+      wl(5)=1.d0/6.d0
+!
+      gp(1)=-0.577350269189626d0
+      gp(2)=+0.577350269189626d0
+!
+      fint(:)=0.d0
+      fngp(:,:)=0.d0
+      kdiag(:)=0.d0
+!
+      do ii=1,2
+        do jj=1,2
+          call um4w_shp(gp(ii),gp(jj),Nrs,dNr,dNs)
+          do kk=1,3
+            g1(kk)=0.d0
+            g2(kk)=0.d0
+            do i=1,4
+              g1(kk)=g1(kk)+dNr(i)*X(i,kk)
+              g2(kk)=g2(kk)+dNs(i)*X(i,kk)
+            enddo
+          enddo
+          call um4_cross(g1,g2,c)
+          detJ2=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+          do kk=1,3
+            nrm(kk)=c(kk)/detJ2
+            e3l(kk)=nrm(kk)
+          enddo
+          dd=dsqrt(g1(1)*g1(1)+g1(2)*g1(2)+g1(3)*g1(3))
+          do kk=1,3
+            e1l(kk)=g1(kk)/dd
+          enddo
+          call um4_cross(e3l,e1l,c)
+          do kk=1,3
+            e2l(kk)=c(kk)
+          enddo
+!
+          do kk=1,3
+            Aq(kk,1)=g1(kk)
+            Aq(kk,2)=g2(kk)
+            Aq(kk,3)=nrm(kk)
+          enddo
+          do kk=1,3
+            do l=1,3
+              Bq(kk,l)=Aq(l,kk)
+            enddo
+          enddo
+          call um4_inv3(Bq,Ainv,det)
+!
+          ga1=Ainv(1,1)*e1l(1)+Ainv(2,1)*e1l(2)+Ainv(3,1)*e1l(3)
+          ga2=Ainv(1,2)*e1l(1)+Ainv(2,2)*e1l(2)+Ainv(3,2)*e1l(3)
+          gb1=Ainv(1,1)*e2l(1)+Ainv(2,1)*e2l(2)+Ainv(3,1)*e2l(3)
+          gb2=Ainv(1,2)*e2l(1)+Ainv(2,2)*e2l(2)+Ainv(3,2)*e2l(3)
+          Tm(1,1)=ga1*ga1
+          Tm(1,2)=2.d0*ga1*ga2
+          Tm(1,3)=ga2*ga2
+          Tm(2,1)=gb1*gb1
+          Tm(2,2)=2.d0*gb1*gb2
+          Tm(2,3)=gb2*gb2
+          Tm(3,1)=2.d0*ga1*gb1
+          Tm(3,2)=2.d0*(ga1*gb2+ga2*gb1)
+          Tm(3,3)=2.d0*ga2*gb2
+!
+!     NLGEOM: Green-Lagrange quadratic membrane correction 1/2 q in the
+!     cora Cartesian frame (X is the corotational local reference
+!     geometry, ueg the local displacements), rotated into the local
+!     (e1l,e2l) frame through Tmc; fngp accumulates the membrane
+!     stress resultants in the cora frame for cora_fgeoN
+!
+          call um4_inv3(Tm,TmI,dtt)
+          call us4_Ni(gp(ii),gp(jj),X,N2,dN2r,dN2s,Jm2,invJm2,detJm2,
+     &         detinvJm2,dNx2,dNy2)
+          do kk=1,6
+            g6(kk)=0.d0
+          enddo
+          do n=1,4
+            g6(1)=g6(1)+dNx2(n)*ueg(6*(n-1)+1)
+            g6(2)=g6(2)+dNy2(n)*ueg(6*(n-1)+1)
+            g6(3)=g6(3)+dNx2(n)*ueg(6*(n-1)+2)
+            g6(4)=g6(4)+dNy2(n)*ueg(6*(n-1)+2)
+            g6(5)=g6(5)+dNx2(n)*ueg(6*(n-1)+3)
+            g6(6)=g6(6)+dNy2(n)*ueg(6*(n-1)+3)
+          enddo
+          qc(1)=g6(1)*g6(1)+g6(3)*g6(3)+g6(5)*g6(5)
+          qc(2)=g6(2)*g6(2)+g6(4)*g6(4)+g6(6)*g6(6)
+          qc(3)=g6(1)*g6(2)+g6(3)*g6(4)+g6(5)*g6(6)
+          Tmc(1,1)=Ainv(1,1)*Ainv(1,1)
+          Tmc(1,2)=2.d0*Ainv(1,1)*Ainv(1,2)
+          Tmc(1,3)=Ainv(1,2)*Ainv(1,2)
+          Tmc(2,1)=Ainv(2,1)*Ainv(2,1)
+          Tmc(2,2)=2.d0*Ainv(2,1)*Ainv(2,2)
+          Tmc(2,3)=Ainv(2,2)*Ainv(2,2)
+          Tmc(3,1)=2.d0*Ainv(1,1)*Ainv(2,1)
+          Tmc(3,2)=2.d0*(Ainv(1,1)*Ainv(2,2)+Ainv(1,2)*Ainv(2,1))
+          Tmc(3,3)=2.d0*Ainv(1,2)*Ainv(2,2)
+          call um4_inv3(Tmc,TmcI,dtt)
+          do kk=1,3
+            covadd(kk)=0.d0
+            do l=1,3
+              covadd(kk)=covadd(kk)+TmcI(kk,l)*0.5d0*qc(l)
+            enddo
+          enddo
+          if(ii.eq.1.and.jj.eq.1) then
+            kp=1
+          elseif(ii.eq.2.and.jj.eq.1) then
+            kp=2
+          elseif(ii.eq.2.and.jj.eq.2) then
+            kp=3
+          else
+            kp=4
+          endif
+!
+          if(mitcmem) then
+            do kk=1,3
+              do n=1,12
+                Eab12(kk,n)=0.25d0*(ET(kk,n,1)+ET(kk,n,2)
+     &               +ET(kk,n,3)+ET(kk,n,4))
+     &               +0.5d0*(ET(kk,n,4)-ET(kk,n,3))*gp(ii)
+     &               +0.5d0*(ET(kk,n,2)-ET(kk,n,1))*gp(jj)
+              enddo
+            enddo
+          else
+            call um4w_dmem(g1,g2,dNr,dNs,Eab12)
+          endif
+          do kk=1,3
+            do n=1,24
+              EmemW(kk,n)=0.d0
+            enddo
+          enddo
+          do i=1,4
+            do kk=1,3
+              EmemW(1,6*(i-1)+kk)=Eab12(1,3*(i-1)+kk)
+              EmemW(2,6*(i-1)+kk)=Eab12(2,3*(i-1)+kk)
+              EmemW(3,6*(i-1)+kk)=Eab12(3,3*(i-1)+kk)
+            enddo
+          enddo
+!
+          call um4w_dbend(Nrs,dNr,dNs,Vn,g1,g2,h,Eb1,Eb2)
+          call um4w_shear(X,Vn,h,gp(ii),gp(jj),Bsw)
+!
+          do it=1,5
+            tk=tl(it)
+            wk=wl(it)*0.5d0*h*detJ2
+            do kk=1,3
+              q1=0.d0
+              q2=0.d0
+              q3=0.d0
+              do n=1,24
+                q1=q1+(EmemW(1,n)+tk*Eb1(1,n)+tk*tk*Eb2(1,n))
+     &               *ueg(n)
+                q2=q2+(EmemW(2,n)+tk*Eb1(2,n)+tk*tk*Eb2(2,n))
+     &               *ueg(n)
+                q3=q3+(EmemW(3,n)+tk*Eb1(3,n)+tk*tk*Eb2(3,n))
+     &               *ueg(n)
+              enddo
+              cov(1)=q1+covadd(1)
+              cov(2)=q2+covadd(2)
+              cov(3)=q3+covadd(3)
+              epsl(kk)=Tm(kk,1)*cov(1)+Tm(kk,2)*cov(2)
+     &             +Tm(kk,3)*cov(3)
+              do n=1,24
+                q1=EmemW(1,n)+tk*Eb1(1,n)+tk*tk*Eb2(1,n)
+                q2=EmemW(2,n)+tk*Eb1(2,n)+tk*tk*Eb2(2,n)
+                q3=EmemW(3,n)+tk*Eb1(3,n)+tk*tk*Eb2(3,n)
+                Bt(kk,n)=Tm(kk,1)*q1+Tm(kk,2)*q2+Tm(kk,3)*q3
+              enddo
+            enddo
+            call um4pl_eps(epsl,E,un,plicon,nplicon,npmat_,ntmat_,
+     &           imat,sig,Qm)
+            do kk=1,3
+              sigc(kk)=0.d0
+              do l=1,3
+                do m=1,3
+                  sigc(kk)=sigc(kk)+Tmc(kk,l)*TmI(l,m)*sig(m)
+                enddo
+              enddo
+              fngp(kk,kp)=fngp(kk,kp)+wk*sigc(kk)
+            enddo
+            do n=1,24
+              dd=0.d0
+              do kk=1,3
+                dd=dd+Bt(kk,n)*sig(kk)
+              enddo
+              fint(n)=fint(n)+wk*dd
+              dd=0.d0
+              do kk=1,3
+                dd=dd+Bt(kk,n)*(Qm(kk,1)*Bt(1,n)+Qm(kk,2)
+     &               *Bt(2,n)+Qm(kk,3)*Bt(3,n))
+              enddo
+              kdiag(n)=kdiag(n)+wk*dd
+            enddo
+          enddo
+!
+!         elastic transverse shear
+          dshear(1)=0.d0
+          dshear(2)=0.d0
+          do kk=1,2
+            dd=0.d0
+            do n=1,24
+              dd=dd+Bsw(kk,n)*ueg(n)
+            enddo
+            dshear(kk)=dd
+          enddo
+          do kk=1,2
+            q1=Qs(kk,1)*dshear(1)+Qs(kk,2)*dshear(2)
+            do n=1,24
+              fint(n)=fint(n)+q1*Bsw(kk,n)*h*detJ2
+              kdiag(n)=kdiag(n)+Bsw(kk,n)*(Qs(kk,1)*Bsw(1,n)
+     &             +Qs(kk,2)*Bsw(2,n))*h*detJ2
+            enddo
+          enddo
+        enddo
+      enddo
+!
+!     drilling penalty force along the nodal directors
+      kdmax=0.d0
+      do n=1,24
+        if(kdmax.lt.dabs(kdiag(n))) kdmax=dabs(kdiag(n))
+      enddo
+      do i=1,4
+        dd=0.d0
+        do l=1,3
+          dd=dd+Vn(i,l)*ueg(6*(i-1)+3+l)
+        enddo
+        do l=1,3
+          fint(6*(i-1)+3+l)=fint(6*(i-1)+3+l)+kdmax*1.d-2*dd*Vn(i,l)
+        enddo
+      enddo
+      return
+      end
+      subroutine um4plflow_fintgN_warped(X,Vn,h,ueg,E,un,Qs,mitcmem,
+     &     plicon,nplicon,npmat_,ntmat_,imat,stini,fint,fngp,stnew)
+      implicit none
+      integer npmat_,ntmat_,imat
+      real*8 X(4,3),Vn(4,3),h,ueg(24),E,un,Qs(2,2)
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      integer nplicon(0:ntmat_,*)
+      real*8 fint(24),stini(4,20),stnew(4,20),stn(4),fngp(3,4)
+      logical mitcmem
+      integer kgp
+      real*8 Nrs(4),dNr(4),dNs(4),g1(3),g2(3),c(3),nrm(3)
+      real*8 e1l(3),e2l(3),e3l(3),Aq(3,3),Bq(3,3),Ainv(3,3),det
+      real*8 gam(4),ET(3,12,4),Eab12(3,12),EmemW(3,24)
+      real*8 Eb1(3,24),Eb2(3,24),Bsw(2,24),Bt(3,24),Qm(3,3)
+      real*8 Tm(3,3),epsl(3),sig(3),cov(3),gp(2),dd,detJ2,kdmax
+      real*8 ga1,ga2,gb1,gb2,q1,q2,q3,tk,wk,dshear(2),kdiag(24)
+     &     ,Tmc(3,3),TmcI(3,3),TmI(3,3),covadd(3),sigc(3)
+     &     ,g6(6),qc(3),N2(4),dN2r(4),dN2s(4),Jm2(2,2),invJm2(2,2)
+     &     ,detJm2,detinvJm2,dNx2(4),dNy2(4),dtt
+      integer kp
+      real*8 tl(5),wl(5)
+      integer i,j,kk,l,n,m,ii,jj,it
+!
+      if(mitcmem) then
+        call um4_center(X,gam)
+        call um4_tri_et(X,gam,ET)
+      endif
+!
+      tl(1)=-1.d0
+      tl(2)=-0.5d0
+      tl(3)=0.d0
+      tl(4)=+0.5d0
+      tl(5)=+1.d0
+      wl(1)=1.d0/6.d0
+      wl(2)=4.d0/6.d0
+      wl(3)=2.d0/6.d0
+      wl(4)=4.d0/6.d0
+      wl(5)=1.d0/6.d0
+!
+      gp(1)=-0.577350269189626d0
+      gp(2)=+0.577350269189626d0
+!
+      fint(:)=0.d0
+      fngp(:,:)=0.d0
+      kdiag(:)=0.d0
+      kgp=0
+!
+      do ii=1,2
+        do jj=1,2
+          kgp=kgp+1
+          call um4w_shp(gp(ii),gp(jj),Nrs,dNr,dNs)
+          do kk=1,3
+            g1(kk)=0.d0
+            g2(kk)=0.d0
+            do i=1,4
+              g1(kk)=g1(kk)+dNr(i)*X(i,kk)
+              g2(kk)=g2(kk)+dNs(i)*X(i,kk)
+            enddo
+          enddo
+          call um4_cross(g1,g2,c)
+          detJ2=dsqrt(c(1)*c(1)+c(2)*c(2)+c(3)*c(3))
+          do kk=1,3
+            nrm(kk)=c(kk)/detJ2
+            e3l(kk)=nrm(kk)
+          enddo
+          dd=dsqrt(g1(1)*g1(1)+g1(2)*g1(2)+g1(3)*g1(3))
+          do kk=1,3
+            e1l(kk)=g1(kk)/dd
+          enddo
+          call um4_cross(e3l,e1l,c)
+          do kk=1,3
+            e2l(kk)=c(kk)
+          enddo
+!
+          do kk=1,3
+            Aq(kk,1)=g1(kk)
+            Aq(kk,2)=g2(kk)
+            Aq(kk,3)=nrm(kk)
+          enddo
+          do kk=1,3
+            do l=1,3
+              Bq(kk,l)=Aq(l,kk)
+            enddo
+          enddo
+          call um4_inv3(Bq,Ainv,det)
+!
+          ga1=Ainv(1,1)*e1l(1)+Ainv(2,1)*e1l(2)+Ainv(3,1)*e1l(3)
+          ga2=Ainv(1,2)*e1l(1)+Ainv(2,2)*e1l(2)+Ainv(3,2)*e1l(3)
+          gb1=Ainv(1,1)*e2l(1)+Ainv(2,1)*e2l(2)+Ainv(3,1)*e2l(3)
+          gb2=Ainv(1,2)*e2l(1)+Ainv(2,2)*e2l(2)+Ainv(3,2)*e2l(3)
+          Tm(1,1)=ga1*ga1
+          Tm(1,2)=2.d0*ga1*ga2
+          Tm(1,3)=ga2*ga2
+          Tm(2,1)=gb1*gb1
+          Tm(2,2)=2.d0*gb1*gb2
+          Tm(2,3)=gb2*gb2
+          Tm(3,1)=2.d0*ga1*gb1
+          Tm(3,2)=2.d0*(ga1*gb2+ga2*gb1)
+          Tm(3,3)=2.d0*ga2*gb2
+!
+!     NLGEOM: Green-Lagrange quadratic membrane correction 1/2 q in the
+!     cora Cartesian frame (X is the corotational local reference
+!     geometry, ueg the local displacements), rotated into the local
+!     (e1l,e2l) frame through Tmc; fngp accumulates the membrane
+!     stress resultants in the cora frame for cora_fgeoN
+!
+          call um4_inv3(Tm,TmI,dtt)
+          call us4_Ni(gp(ii),gp(jj),X,N2,dN2r,dN2s,Jm2,invJm2,detJm2,
+     &         detinvJm2,dNx2,dNy2)
+          do kk=1,6
+            g6(kk)=0.d0
+          enddo
+          do n=1,4
+            g6(1)=g6(1)+dNx2(n)*ueg(6*(n-1)+1)
+            g6(2)=g6(2)+dNy2(n)*ueg(6*(n-1)+1)
+            g6(3)=g6(3)+dNx2(n)*ueg(6*(n-1)+2)
+            g6(4)=g6(4)+dNy2(n)*ueg(6*(n-1)+2)
+            g6(5)=g6(5)+dNx2(n)*ueg(6*(n-1)+3)
+            g6(6)=g6(6)+dNy2(n)*ueg(6*(n-1)+3)
+          enddo
+          qc(1)=g6(1)*g6(1)+g6(3)*g6(3)+g6(5)*g6(5)
+          qc(2)=g6(2)*g6(2)+g6(4)*g6(4)+g6(6)*g6(6)
+          qc(3)=g6(1)*g6(2)+g6(3)*g6(4)+g6(5)*g6(6)
+          Tmc(1,1)=Ainv(1,1)*Ainv(1,1)
+          Tmc(1,2)=2.d0*Ainv(1,1)*Ainv(1,2)
+          Tmc(1,3)=Ainv(1,2)*Ainv(1,2)
+          Tmc(2,1)=Ainv(2,1)*Ainv(2,1)
+          Tmc(2,2)=2.d0*Ainv(2,1)*Ainv(2,2)
+          Tmc(2,3)=Ainv(2,2)*Ainv(2,2)
+          Tmc(3,1)=2.d0*Ainv(1,1)*Ainv(2,1)
+          Tmc(3,2)=2.d0*(Ainv(1,1)*Ainv(2,2)+Ainv(1,2)*Ainv(2,1))
+          Tmc(3,3)=2.d0*Ainv(1,2)*Ainv(2,2)
+          call um4_inv3(Tmc,TmcI,dtt)
+          do kk=1,3
+            covadd(kk)=0.d0
+            do l=1,3
+              covadd(kk)=covadd(kk)+TmcI(kk,l)*0.5d0*qc(l)
+            enddo
+          enddo
+          if(ii.eq.1.and.jj.eq.1) then
+            kp=1
+          elseif(ii.eq.2.and.jj.eq.1) then
+            kp=2
+          elseif(ii.eq.2.and.jj.eq.2) then
+            kp=3
+          else
+            kp=4
+          endif
+!
+          if(mitcmem) then
+            do kk=1,3
+              do n=1,12
+                Eab12(kk,n)=0.25d0*(ET(kk,n,1)+ET(kk,n,2)
+     &               +ET(kk,n,3)+ET(kk,n,4))
+     &               +0.5d0*(ET(kk,n,4)-ET(kk,n,3))*gp(ii)
+     &               +0.5d0*(ET(kk,n,2)-ET(kk,n,1))*gp(jj)
+              enddo
+            enddo
+          else
+            call um4w_dmem(g1,g2,dNr,dNs,Eab12)
+          endif
+          do kk=1,3
+            do n=1,24
+              EmemW(kk,n)=0.d0
+            enddo
+          enddo
+          do i=1,4
+            do kk=1,3
+              EmemW(1,6*(i-1)+kk)=Eab12(1,3*(i-1)+kk)
+              EmemW(2,6*(i-1)+kk)=Eab12(2,3*(i-1)+kk)
+              EmemW(3,6*(i-1)+kk)=Eab12(3,3*(i-1)+kk)
+            enddo
+          enddo
+!
+          call um4w_dbend(Nrs,dNr,dNs,Vn,g1,g2,h,Eb1,Eb2)
+          call um4w_shear(X,Vn,h,gp(ii),gp(jj),Bsw)
+!
+          do it=1,5
+            tk=tl(it)
+            wk=wl(it)*0.5d0*h*detJ2
+            l=kgp*5+it-5
+            do n=1,4
+              stn(n)=stini(n,l)
+            enddo
+            do kk=1,3
+              q1=0.d0
+              q2=0.d0
+              q3=0.d0
+              do n=1,24
+                q1=q1+(EmemW(1,n)+tk*Eb1(1,n)+tk*tk*Eb2(1,n))
+     &               *ueg(n)
+                q2=q2+(EmemW(2,n)+tk*Eb1(2,n)+tk*tk*Eb2(2,n))
+     &               *ueg(n)
+                q3=q3+(EmemW(3,n)+tk*Eb1(3,n)+tk*tk*Eb2(3,n))
+     &               *ueg(n)
+              enddo
+              cov(1)=q1+covadd(1)
+              cov(2)=q2+covadd(2)
+              cov(3)=q3+covadd(3)
+              epsl(kk)=Tm(kk,1)*cov(1)+Tm(kk,2)*cov(2)
+     &             +Tm(kk,3)*cov(3)
+              do n=1,24
+                q1=EmemW(1,n)+tk*Eb1(1,n)+tk*tk*Eb2(1,n)
+                q2=EmemW(2,n)+tk*Eb1(2,n)+tk*tk*Eb2(2,n)
+                q3=EmemW(3,n)+tk*Eb1(3,n)+tk*tk*Eb2(3,n)
+                Bt(kk,n)=Tm(kk,1)*q1+Tm(kk,2)*q2+Tm(kk,3)*q3
+              enddo
+            enddo
+            call um4pl_flow_eps(epsl,stn,E,un,plicon,nplicon,npmat_,
+     &           ntmat_,imat,sig,Qm,stnew(1,l))
+            do kk=1,3
+              sigc(kk)=0.d0
+              do l=1,3
+                do m=1,3
+                  sigc(kk)=sigc(kk)+Tmc(kk,l)*TmI(l,m)*sig(m)
+                enddo
+              enddo
+              fngp(kk,kp)=fngp(kk,kp)+wk*sigc(kk)
+            enddo
+            do n=1,24
+              dd=0.d0
+              do kk=1,3
+                dd=dd+Bt(kk,n)*sig(kk)
+              enddo
+              fint(n)=fint(n)+wk*dd
+              dd=0.d0
+              do kk=1,3
+                dd=dd+Bt(kk,n)*(Qm(kk,1)*Bt(1,n)+Qm(kk,2)
+     &               *Bt(2,n)+Qm(kk,3)*Bt(3,n))
+              enddo
+              kdiag(n)=kdiag(n)+wk*dd
+            enddo
+          enddo
+!
+!         elastic transverse shear
+          dshear(1)=0.d0
+          dshear(2)=0.d0
+          do kk=1,2
+            dd=0.d0
+            do n=1,24
+              dd=dd+Bsw(kk,n)*ueg(n)
+            enddo
+            dshear(kk)=dd
+          enddo
+          do kk=1,2
+            q1=Qs(kk,1)*dshear(1)+Qs(kk,2)*dshear(2)
+            do n=1,24
+              fint(n)=fint(n)+q1*Bsw(kk,n)*h*detJ2
+              kdiag(n)=kdiag(n)+Bsw(kk,n)*(Qs(kk,1)*Bsw(1,n)
+     &             +Qs(kk,2)*Bsw(2,n))*h*detJ2
+            enddo
+          enddo
+        enddo
+      enddo
+!
+!     drilling penalty force along the nodal directors
+      kdmax=0.d0
+      do n=1,24
+        if(kdmax.lt.dabs(kdiag(n))) kdmax=dabs(kdiag(n))
+      enddo
+      do i=1,4
+        dd=0.d0
+        do l=1,3
+          dd=dd+Vn(i,l)*ueg(6*(i-1)+3+l)
+        enddo
+        do l=1,3
+          fint(6*(i-1)+3+l)=fint(6*(i-1)+3+l)+kdmax*1.d-2*dd*Vn(i,l)
+        enddo
+      enddo
+      return
+      end
+!
+!     NLGEOM warped plastic fint for the corotational UM4, packaged as
+!     a pure function of the GLOBAL element state: warped covariant
+!     layered plastic fint with Green-Lagrange membrane correction on
+!     the corotational local reference geometry (directors rotated
+!     into the cora frame), projected with P plus the geometric term
+!     from the membrane resultants fngp. Used by resultsmech_um4 for
+!     the residual and by e_c3d_um4 (by finite differences) for the
+!     consistent tangent
+      subroutine um4pl_fintgN_warped_cora(xgd,xg0,vl6,r0,nope,konl,x,
+     &     h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,ntmat_,imat,fint)
+      implicit none
+      integer npmat_,ntmat_,imat,nope
+      integer nplicon(0:ntmat_,*),konl(4)
+      real*8 xgd(4,3),xg0(4,3),vl6(6,4),r0(3,3,4)
+      real*8 x(4,3),h,Qs(2,2),E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 fint(24)
+      logical mitcmem
+      real*8 xl(4,3),uloc(24),tm(3,3),tmg(24,24),yloc(4,3)
+      real*8 Vn(4,3),Vnc(4,3),floc(24),fngp(3,4)
+      integer i,j,k
+!
+      do i=1,nope
+        do j=1,3
+          xl(i,j)=x(i,j)
+        enddo
+      enddo
+      call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,xl,uloc,yloc)
+      call um4w_dirs(xg0,konl,Vn)
+      do k=1,nope
+        do j=1,3
+          Vnc(k,j)=tm(j,1)*Vn(k,1)+tm(j,2)*Vn(k,2)+tm(j,3)*Vn(k,3)
+        enddo
+      enddo
+      call um4pl_fintgN_warped(xl,Vnc,h,uloc,E,un,Qs,mitcmem,plicon,
+     &     nplicon,npmat_,ntmat_,imat,floc,fngp)
+      call cora_fintp(xgd,xg0,vl6,nope,r0,0,floc,fngp,fint)
+      return
+      end
+!
+!     same for UM5 (flow theory): stini is the start-of-increment
+!     state (kept fixed under the finite-difference tangent), stnew
+!     is returned
+      subroutine um4plflow_fintgN_warped_cora(xgd,xg0,vl6,r0,nope,konl,
+     &     x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,ntmat_,imat,
+     &     stini,fint,stnew)
+      implicit none
+      integer npmat_,ntmat_,imat,nope
+      integer nplicon(0:ntmat_,*),konl(4)
+      real*8 xgd(4,3),xg0(4,3),vl6(6,4),r0(3,3,4)
+      real*8 x(4,3),h,Qs(2,2),E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 stini(4,20),stnew(4,20),fint(24)
+      logical mitcmem
+      real*8 xl(4,3),uloc(24),tm(3,3),tmg(24,24),yloc(4,3)
+      real*8 Vn(4,3),Vnc(4,3),floc(24),fngp(3,4)
+      integer i,j,k
+!
+      do i=1,nope
+        do j=1,3
+          xl(i,j)=x(i,j)
+        enddo
+      enddo
+      call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,xl,uloc,yloc)
+      call um4w_dirs(xg0,konl,Vn)
+      do k=1,nope
+        do j=1,3
+          Vnc(k,j)=tm(j,1)*Vn(k,1)+tm(j,2)*Vn(k,2)+tm(j,3)*Vn(k,3)
+        enddo
+      enddo
+      call um4plflow_fintgN_warped(xl,Vnc,h,uloc,E,un,Qs,mitcmem,plicon,
+     &     nplicon,npmat_,ntmat_,imat,stini,floc,fngp,stnew)
+      call cora_fintp(xgd,xg0,vl6,nope,r0,0,floc,fngp,fint)
+      return
+      end

@@ -189,6 +189,7 @@ Validated vs S8R NLGEOM on the plastic bending strip: uz=-1.0L
 mid-uz ratio UM4/S8R 1.0019, UM5/S8R 1.0010; uz=-0.8L 1.0093/1.0082
 (run.py cases bendpl_nlgeom100/080_*). Limit: past uz ≈ -1.17 L the
 Newton iteration limit-cycles in the rotation dofs (v1 design
-limit). Remaining open: (b) warped+plastic+NLGEOM (still guarded),
-(c) UM6/UM7 plastic on curved at high load (B2b/tube-torsion
-yield-front stall, v1 design limit).
+limit). ✅ (b) warped+plastic+NLGEOM done (archpl_nlgeom_* cases,
+6.4-6.5% vs S8R at sy=20→40; cutback stall at sy≤15, v1 design
+limit). Remaining open: (c) UM6/UM7 plastic on curved at high load
+(B2b/tube-torsion yield-front stall, v1 design limit).

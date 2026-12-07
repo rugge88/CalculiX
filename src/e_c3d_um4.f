@@ -440,13 +440,6 @@
 !     with the corotational ones.
 !
       if(iperturb(2).eq.1) then
-        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1
-     &       .and.warped) then
-          write(*,*) '*ERROR in e_c3d_um4: NLGEOM+plasticity not yet'
-          write(*,*) '       supported for warped UM4/UM5 (flat is'
-          write(*,*) '       supported via the corotational projector)'
-          call exit(201)
-        endif
         do i=1,nope
           do j=1,3
             xg0(i,j)=co(j,konl(i))
@@ -486,6 +479,70 @@
           call um4pl_Kw(xg,Vnpl,h,uegpl,E,un,Qs,mitcmem,
      &         plicon,nplicon,npmat_,ntmat_,imat,Kshell)
           call um4w_mass(xg,h,rho,Mshell,konl)
+          if(iperturb(2).eq.1) then
+!           NLGEOM warped: consistent tangent by element level central
+!           finite differences of the projected warped plastic fint
+!           (um4pl_fintgN_warped_cora)
+            htu=0.d0
+            do i=1,nope
+              j=i+1
+              if(j.gt.nope) j=1
+              dd=dsqrt((xg0(j,1)-xg0(i,1))**2
+     &             +(xg0(j,2)-xg0(i,2))**2+(xg0(j,3)-xg0(i,3))**2)
+              if(dd.gt.htu) htu=dd
+            enddo
+            htu=1.d-6*htu
+            hru=1.d-6
+            do idof=1,24
+              node=(idof-1)/6+1
+              k=idof-6*(node-1)
+              if(k.le.3) then
+                htl=htu
+              else
+                htl=hru
+              endif
+              do i=1,nope
+                do j=1,3
+                  xdp(i,j)=xgd(i,j)
+                  xdm(i,j)=xgd(i,j)
+                enddo
+                do j=1,6
+                  vlp(j,i)=vl6(j,i)
+                  vlm(j,i)=vl6(j,i)
+                enddo
+              enddo
+              if(k.le.3) then
+                xdp(node,k)=xdp(node,k)+htl
+                xdm(node,k)=xdm(node,k)-htl
+              else
+                vlp(k,node)=vlp(k,node)+htl
+                vlm(k,node)=vlm(k,node)-htl
+              endif
+              call um4pl_fintgN_warped_cora(xdp,xg0,vlp,r0,nope,konl,
+     &             x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,ntmat_,
+     &             imat,fp)
+              call um4pl_fintgN_warped_cora(xdm,xg0,vlm,r0,nope,konl,
+     &             x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,ntmat_,
+     &             imat,fm)
+              do i=1,24
+                s(i,idof)=(fp(i)-fm(i))/(2.d0*htl)
+              enddo
+            enddo
+            do i=1,24
+              do j=i+1,24
+                dd=0.5d0*(s(i,j)+s(j,i))
+                s(i,j)=dd
+                s(j,i)=dd
+              enddo
+            enddo
+            Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+            do i=1,ndof*nope
+              do j=1,ndof*nope
+                sm(i,j)=Mshell(i,j)
+              enddo
+            enddo
+            return
+          endif
         else
           if(iperturb(2).eq.1) then
 !           NLGEOM flat: corotational local displacements uloc
@@ -646,6 +703,71 @@
           call um4plflow_Kw(xg,Vnpl,h,uegpl,E,un,Qs,mitcmem,
      &         plicon,nplicon,npmat_,ntmat_,imat,stini,Kshell)
           call um4w_mass(xg,h,rho,Mshell,konl)
+          if(iperturb(2).eq.1) then
+!           NLGEOM warped: consistent tangent by element level central
+!           finite differences of the projected warped plastic fint
+!           (um4plflow_fintgN_warped_cora, start-of-increment state
+!           kept fixed)
+            htu=0.d0
+            do i=1,nope
+              j=i+1
+              if(j.gt.nope) j=1
+              dd=dsqrt((xg0(j,1)-xg0(i,1))**2
+     &             +(xg0(j,2)-xg0(i,2))**2+(xg0(j,3)-xg0(i,3))**2)
+              if(dd.gt.htu) htu=dd
+            enddo
+            htu=1.d-6*htu
+            hru=1.d-6
+            do idof=1,24
+              node=(idof-1)/6+1
+              k=idof-6*(node-1)
+              if(k.le.3) then
+                htl=htu
+              else
+                htl=hru
+              endif
+              do i=1,nope
+                do j=1,3
+                  xdp(i,j)=xgd(i,j)
+                  xdm(i,j)=xgd(i,j)
+                enddo
+                do j=1,6
+                  vlp(j,i)=vl6(j,i)
+                  vlm(j,i)=vl6(j,i)
+                enddo
+              enddo
+              if(k.le.3) then
+                xdp(node,k)=xdp(node,k)+htl
+                xdm(node,k)=xdm(node,k)-htl
+              else
+                vlp(k,node)=vlp(k,node)+htl
+                vlm(k,node)=vlm(k,node)-htl
+              endif
+              call um4plflow_fintgN_warped_cora(xdp,xg0,vlp,r0,nope,
+     &             konl,x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,
+     &             ntmat_,imat,stini,fp,stnew)
+              call um4plflow_fintgN_warped_cora(xdm,xg0,vlm,r0,nope,
+     &             konl,x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,
+     &             ntmat_,imat,stini,fm,stnew)
+              do i=1,24
+                s(i,idof)=(fp(i)-fm(i))/(2.d0*htl)
+              enddo
+            enddo
+            do i=1,24
+              do j=i+1,24
+                dd=0.5d0*(s(i,j)+s(j,i))
+                s(i,j)=dd
+                s(j,i)=dd
+              enddo
+            enddo
+            Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+            do i=1,ndof*nope
+              do j=1,ndof*nope
+                sm(i,j)=Mshell(i,j)
+              enddo
+            enddo
+            return
+          endif
         else
           if(iperturb(2).eq.1) then
 !           NLGEOM flat: corotational local displacements uloc

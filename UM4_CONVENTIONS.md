@@ -414,8 +414,20 @@ One convention for every user element, no per-element hacks:
   Raasch hook / rolled-up cantilever (MITC4+ in geometric NL,
   Kim et al.; DKMQ24, Katili et al.) — those roll up under imposed
   MOMENT, not imposed displacement past loop closure.
-- Warped + plastic + NLGEOM still errors out by design (guarded in
-  both e_c3d_um4.f and resultsmech_um4.f).
+- **Warped + plastic + NLGEOM done** (the former guard is removed):
+  warped N-variant layered fint (`um4pl_fintgN_warped` /
+  `um4plflow_fintgN_warped`) with the GL 1/2 q membrane correction
+  rotated into the corotational local frame, packaged as
+  `um4pl_fintgN_warped_cora` / `um4plflow_fintgN_warped_cora`
+  (cora_setup -> directors rotated by tm -> warped fint ->
+  cora_fintp), used by resultsmech_um4 (residual) and e_c3d_um4
+  (FD tangent, 48 calls). Validated vs S8R NLGEOM on the plastic
+  90-deg arch (sy=20->40, P=-0.2): tip uy S8R -1.11249, UM4 -1.18462
+  (6.5%), UM5 -1.18352 (6.4%) — consistent with the ~5% elastic
+  warped offset of these decks. Locked as run.py cases
+  archpl_nlgeom_*. Deeper plastic flow (sy<=15) stalls in cutbacks
+  on the warped geometry (documented v1 design limit, same class as
+  the flat uz ~ -1.17 L stall).
 
 ## 18. Raasch hook benchmark (added to run.py)
 

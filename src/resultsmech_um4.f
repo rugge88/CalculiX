@@ -239,14 +239,6 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
 !     corotational local frame
 !
       if(iperturb(2).eq.1) then
-        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1
-     &       .and.warped) then
-          write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity not'
-          write(*,*) '       yet supported for warped UM4/UM5 (flat is'
-          write(*,*) '       supported: layered plastic fint projected'
-          write(*,*) '       with the corotational projector P)'
-          call exit(201)
-        endif
         do k=1,nope
           do j=1,3
             xg0(k,j)=co(j,konl(k))
@@ -660,10 +652,17 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
           if(warped) then
             E=elcon(1,1,imat)
             un=elcon(2,1,imat)
-            call um4w_dirs(xg,konl,Vnpl)
-            call um4plflow_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,
-     &           mitcmem,plicon,nplicon,npmat_,ntmat_,imat,stini,
-     &           fintg,stnew)
+            if(iperturb(2).eq.1) then
+!             NLGEOM warped: projected warped plastic fint (wrapper)
+              call um4plflow_fintgN_warped_cora(xgd,xg0,vl6,r0,nope,
+     &             konl,x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,
+     &             ntmat_,imat,stini,fintg,stnew)
+            else
+              call um4w_dirs(xg,konl,Vnpl)
+              call um4plflow_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,
+     &             mitcmem,plicon,nplicon,npmat_,ntmat_,imat,stini,
+     &             fintg,stnew)
+            endif
           else
             if(iperturb(2).eq.1) then
 !             NLGEOM flat: local displacements are the corotational
@@ -736,9 +735,16 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
           if(warped) then
             E=elcon(1,1,imat)
             un=elcon(2,1,imat)
-            call um4w_dirs(xg,konl,Vnpl)
-            call um4pl_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,mitcmem,
-     &           plicon,nplicon,npmat_,ntmat_,imat,fintg)
+            if(iperturb(2).eq.1) then
+!             NLGEOM warped: projected warped plastic fint (wrapper)
+              call um4pl_fintgN_warped_cora(xgd,xg0,vl6,r0,nope,konl,
+     &             x,h,Qs,mitcmem,E,un,plicon,nplicon,npmat_,ntmat_,
+     &             imat,fintg)
+            else
+              call um4w_dirs(xg,konl,Vnpl)
+              call um4pl_fintg_warped(xg,Vnpl,h,ueg,E,un,Qs,mitcmem,
+     &             plicon,nplicon,npmat_,ntmat_,imat,fintg)
+            endif
           endif
           if(.not.warped) then
             if(iperturb(2).eq.1) then

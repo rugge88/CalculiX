@@ -985,6 +985,24 @@ case("Arch shell NLGEOM P=-0.2 tip uy (UM5)", "arch_nlgeom_um5.inp",
      lambda w: strip_tip(w, "arch_nlgeom_um5.inp", 1),
      -1.16562, "UM5 warped corotational; S8R -1.11053 (5%)", 0.06)
 
+# Warped (curved arch) elastoplastic NLGEOM: same 90-deg arch plus
+# *PLASTIC (sy=20, linear hardening to 40 @ ep=0.2), P=-0.2. UM4/UM5
+# run the projected warped plastic fint path (fintgN_warped_cora).
+# Ratios vs native S8R ~1.06, consistent with the ~1.05 elastic
+# warped offset of these decks. Deeper plastic flow (sy<=15) stalls
+# in cutbacks on the warped geometry (documented design limit).
+case("Arch plastic NLGEOM P=-0.2 tip uy (S8R)", "archpl_nlgeom_s8r.inp",
+     lambda w: strip_tip(w, "archpl_nlgeom_s8r.inp", 1),
+     -1.11249, "native S8R NLGEOM+plasticity, curved arch", 0.06)
+
+case("Arch plastic NLGEOM P=-0.2 tip uy (UM4)", "archpl_nlgeom_um4.inp",
+     lambda w: strip_tip(w, "archpl_nlgeom_um4.inp", 1),
+     -1.18462, "UM4 warped plastic corotational; S8R -1.11249 (6.5%)", 0.08)
+
+case("Arch plastic NLGEOM P=-0.2 tip uy (UM5)", "archpl_nlgeom_um5.inp",
+     lambda w: strip_tip(w, "archpl_nlgeom_um5.inp", 1),
+     -1.18352, "UM5 warped plastic corotational; S8R -1.11249 (6.4%)", 0.08)
+
 # Raasch challenge (Raasch 1990 BMW / Knight AIAA-96-1369, Abaqus bmk
 # 2.3.6): curved strip hook, arcs 14in x 60deg (clamp) + 46in x 150deg,
 # t=2in, w=20in, E=3300 psi, nu=0.35, 1 lbf in-plane shear at the tip.
