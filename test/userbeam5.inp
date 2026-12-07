@@ -1,0 +1,67 @@
+**
+**   Structure: cantilever, doubly symmetric I (H) section.
+**   Test objective: U1 with a generic thin-walled open section
+**   Section: flanges 100x10, web 80x10 (depth 100), units N, mm
+**     A   = 2800 mm^2
+**     I11 = 1673333 mm^4   (weak, bending in local 1-direction)
+**     I22 = 4493333 mm^4   (strong, bending in local 2-direction)
+**     I_p = I11 + I22 = 6166667 mm^4
+**     I_T = (1/3)*(2*100*10^3+80*10^3) = 93333 mm^4  (Saint-Venant)
+**     k   = A_web/A = 800/2800 = 0.2857
+**   Reference (analytic):
+**     step 1, M = 1e6 Nmm torsion at tip:
+**       phi = M*L/(G*I_T) = 1e6*1000/(80769.23*93333.33)
+**           = 0.132653 rad
+**       (with the old I_p default: 0.0020096 rad, off by a factor 66)
+**     step 2, P = 1000 N transverse tip load (strong plane):
+**       w = P*L^3/(3*E*I22) + P*L/(k*G*A) = 0.353259 + 0.015476
+**         = 0.368735 mm
+**
+*NODE, NSET=Nall
+1,0.,0.,0.
+2,125.,0.,0.
+3,250.,0.,0.
+4,375.,0.,0.
+5,500.,0.,0.
+6,625.,0.,0.
+7,750.,0.,0.
+8,875.,0.,0.
+9,1000.,0.,0.
+*ELEMENT, TYPE=U1, ELSET=Eall
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,6
+*MATERIAL,NAME=EL
+*ELASTIC
+210000.,.3
+*BEAM SECTION,ELSET=Eall,MATERIAL=EL,SECTION=GENERAL,TORSION=93333.33
+2800.,1673333.3,0.,4493333.3,0.2857
+0.,1.,0.
+*STEP
+*STATIC
+*CLOAD
+9,4,1.e6
+*NODE PRINT,NSET=Nall
+U
+*EL PRINT,ELSET=Eall
+S
+*END STEP
+*STEP
+*STATIC
+*CLOAD,OP=NEW
+9,3,1000.
+*NODE PRINT,NSET=Nall
+U
+*EL PRINT,ELSET=Eall
+S
+*END STEP
+
+

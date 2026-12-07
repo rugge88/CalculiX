@@ -4365,7 +4365,13 @@ SECTION}{beamsection} card (parameter TORSION, only for sections of
 type GENERAL), the element can be applied to arbitrary cross-sections
 for which the bending is described by the principal moments of inertia
 $I_{11}$ and $I_{22}$ and the torsion by $I_T$ (warping torsion is not
-taken into account).
+taken into account). The verification decks userbeam4.inp (static
+torsion, explicit $I_T$ versus the polar moment of inertia default),
+userbeam5.inp (thin-walled I-section: static torsion and transverse
+loading against analytical references) and userbeam6.inp (torsional
+eigenfrequency of the same I-section, confirming that the torsional
+stiffness is based on $I_T$ whereas the rotary inertia keeps $I_p$)
+are provided in the test suite.
 
 \noindent
 In addition to \cite{Yunhua} the current implementation also 
