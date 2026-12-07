@@ -41,6 +41,22 @@ Nota: la softness 12x in campo elastico sul tubo (geometria curva) è la stessa 
 - UM7 in campo elastico è anche più vicino alla teoria (1.55× vs 2.1× di S8R) su questo caso.
 - Nota: ordine nodi esaedro invertito rispetto a 01 per il verso di avvolgimento del tubo.
 
+## Senza UM7: C3D8R multi-strato (ccx standard) — stessa curva M–θ
+θ a M=2000/6000/9000/12000/15000 (nx=8, nt=16, `--layers`, spessore completo R±t/2):
+
+| Elemento | M=2000 | 6000 | 9000 | 12000 | 15000 |
+|---|---|---|---|---|---|
+| C3D8R 1 strato | 0.00292 | 0.00877 | 0.01391 | 0.02226 | 0.04281 |
+| C3D8R 2 strati | 0.00162 | 0.00485 | 0.00728 | 0.00992 | 0.01299 |
+| **C3D8R 4 strati** | **0.00069** | **0.00206** | **0.00309** | **0.00412** | **0.00515** |
+| UM7 (a3568bb) | 0.00079 | 0.00236 | 0.00353 | 0.00482 | 0.00673 |
+| S8R | 0.00106 | ❌ diverge | ❌ | ❌ | ❌ |
+| θ_el (ML/EI) | 0.000509 | 0.00153 | 0.00229 | — | — |
+
+- C3D8R a 4 strati **replica UM7** (entro ~25% a M=15000) ed è stabile su tutto il range
+  plastico: è la ricetta standard-ccx per 06 (solidi multi-strato + incastro completo +
+  coppia di forze), a costo ~4× gdl. C3D8 a 4 strati instabile oltre M=9000.
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py
