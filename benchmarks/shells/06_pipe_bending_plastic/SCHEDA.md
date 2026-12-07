@@ -57,6 +57,18 @@ Nota: la softness 12x in campo elastico sul tubo (geometria curva) è la stessa 
   plastico: è la ricetta standard-ccx per 06 (solidi multi-strato + incastro completo +
   coppia di forze), a costo ~4× gdl. C3D8 a 4 strati instabile oltre M=9000.
 
+## Riferimento analitico e verifica a convergenza (deck aggiornato, `--layers`)
+Soluzione thin-wall elastico-perfetto-plastico (R=5, t=0.5, L=20, E=2e5, σy=250):
+θ_el = ML/EI (I=π(R_o⁴−R_i⁴)/4=196.8) = **0.00102 a M=2000**; M_y ≈ 9371 (esatto) / 9817 (thin-wall);
+M_p = (4/3)σy(R_o³−R_i³) = **12500**, asintoto: oltre M_p θ→∞ (meccanismo).
+Curva M–θ analitica: M=2000→0.00102, 6000→0.00306, 9000→0.00458, 12000→0.01040.
+
+Verifica elastica lineare (M=2000, θ_el=0.00102), C3D8R multi-strato:
+- 8×16 l=4: θ=0.00072 (−29%, lock); 16×32 l=4: 0.00362 (+255%); **16×32 l=8: 0.00181 (+78%)**
+- S8R shell: θ=0.0121 (≈12× soft — incastro dof 1–6 su nodi shell fija solo le traslazioni)
+→ la convergenza passa dagli strati nello spessore; a l=8 si avvicina alla teoria.
+Non confrontare θ oltre M_p: lì il riferimento è illimitato.
+
 ## Riproduzione
 ```sh
 CCX=/path/to/CalculiX python3 run.py
