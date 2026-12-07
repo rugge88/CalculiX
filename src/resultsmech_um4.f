@@ -692,11 +692,24 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
      &           npmat_,ntmat_,imat,stini,Kshell)
             call um4_Ks(x,Ds,Ks)
             Kshell=Kshell+Ks
-            kdmax=0.d0
-            do k=1,24
-              if(kdmax.lt.dabs(Kshell(k,k)))
+            if(iperturb(2).eq.1) then
+!             NLGEOM: drilling scale from the ELASTIC membrane+shear
+!             stiffness (the plastic tangent diagonal collapses at
+!             yield; too small a penalty lets the rotation dofs
+!             limit-cycle, cf. Raasch-hook penalty sensitivity)
+              call um4_Km(x,Dm,Kmem)
+              kdmax=0.d0
+              do k=1,24
+                if(kdmax.lt.dabs(Kmem(k,k)+Ks(k,k)))
+     &             kdmax=dabs(Kmem(k,k)+Ks(k,k))
+              enddo
+            else
+              kdmax=0.d0
+              do k=1,24
+                if(kdmax.lt.dabs(Kshell(k,k)))
      &             kdmax=dabs(Kshell(k,k))
-            enddo
+              enddo
+            endif
             if(iperturb(2).eq.1) then
               call um4plflow_fintg_cora(xgd,xg0,vl6,r0,nope,x,ETpl,
      &             h,Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,
@@ -753,11 +766,20 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
      &           npmat_,ntmat_,imat,Kshell)
             call um4_Ks(x,Ds,Ks)
             Kshell=Kshell+Ks
-            kdmax=0.d0
-            do k=1,24
-              if(kdmax.lt.dabs(Kshell(k,k)))
+            if(iperturb(2).eq.1) then
+              call um4_Km(x,Dm,Kmem)
+              kdmax=0.d0
+              do k=1,24
+                if(kdmax.lt.dabs(Kmem(k,k)+Ks(k,k)))
+     &             kdmax=dabs(Kmem(k,k)+Ks(k,k))
+              enddo
+            else
+              kdmax=0.d0
+              do k=1,24
+                if(kdmax.lt.dabs(Kshell(k,k)))
      &             kdmax=dabs(Kshell(k,k))
-            enddo
+              enddo
+            endif
 !           true internal force: layered integral of B^T sigma
 !           (membrane+bending, plastic) plus elastic shear and
 !           drilling penalty; not the tangent K times u

@@ -396,7 +396,23 @@ One convention for every user element, no per-element hacks:
   1.0010 (tip ux -0.981/-0.982 vs -0.977); uz=-0.8L ratios 1.0093 /
   1.0082. Locked as run.py cases bendpl_nlgeom100/080_*.
 - **Limit**: past tip uz ≈ -1.17 L the iteration limit-cycles in the
-  rotation dofs (residual floor ~1e-6 vs force scale ~2.5e-5) —
-  documented v1 design limit, like the UM6/UM7 yield-front stall.
+  rotation dofs (residual floor ~1e-5 vs force scale ~2.5e-5). Root
+  cause found by inspecting the deformed mesh (numpy detJ check):
+  at that load the strip closes into a self-penetrating loop and the
+  elements near the clamp INVERT (deformed detJ < 0, elements 5-8) —
+  the plastic return mapping on an inverted element gives a residual
+  floor. Not a derivation issue: the GL geometric identity
+  dU/du = B^T N + G^T(1/2 amat N) was verified symbolically (sympy,
+  residual = float noise ~1e-16) and by FD of the energy (rel 1e-10);
+  the FD tangent step size and the drilling-penalty scale (elastic vs
+  plastic kdmax, cf. Raasch-hook penalty sensitivity in the DKMQ24 /
+  MITC4+ literature) do not change the stall; residual and tangent
+  are evaluated at the same state (nonlingeo.c:2483-2509). The
+  elastic path tolerates the same inversion and converges to -1.5 L.
+  Elastic-based drilling scale kept anyway (more robust per
+  literature). Literature reference for this benchmark class:
+  Raasch hook / rolled-up cantilever (MITC4+ in geometric NL,
+  Kim et al.; DKMQ24, Katili et al.) — those roll up under imposed
+  MOMENT, not imposed displacement past loop closure.
 - Warped + plastic + NLGEOM still errors out by design (guarded in
   both e_c3d_um4.f and resultsmech_um4.f).

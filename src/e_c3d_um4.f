@@ -512,11 +512,20 @@
      &         npmat_,ntmat_,imat,Kshell)
           call um4_Ks(x,Ds,Ks)
           Kshell=Kshell+Ks
-          kdmax=0.d0
-          do k=1,24
-            if(kdmax.lt.dabs(Kshell(k,k)))
+          if(iperturb(2).eq.1) then
+            call um4_Km(x,Dm,Kmem)
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kmem(k,k)+Ks(k,k)))
+     &           kdmax=dabs(Kmem(k,k)+Ks(k,k))
+            enddo
+          else
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kshell(k,k)))
      &           kdmax=dabs(Kshell(k,k))
-          enddo
+            enddo
+          endif
           Kshell(6,6)=kdmax/10000.d0
           Kshell(12,12)=kdmax/10000.d0
           Kshell(18,18)=kdmax/10000.d0
@@ -663,11 +672,20 @@
      &         npmat_,ntmat_,imat,stini,Kshell)
           call um4_Ks(x,Ds,Ks)
           Kshell=Kshell+Ks
-          kdmax=0.d0
-          do k=1,24
-            if(kdmax.lt.dabs(Kshell(k,k)))
+          if(iperturb(2).eq.1) then
+            call um4_Km(x,Dm,Kmem)
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kmem(k,k)+Ks(k,k)))
+     &           kdmax=dabs(Kmem(k,k)+Ks(k,k))
+            enddo
+          else
+            kdmax=0.d0
+            do k=1,24
+              if(kdmax.lt.dabs(Kshell(k,k)))
      &           kdmax=dabs(Kshell(k,k))
-          enddo
+            enddo
+          endif
           Kshell(6,6)=kdmax/10000.d0
           Kshell(12,12)=kdmax/10000.d0
           Kshell(18,18)=kdmax/10000.d0
