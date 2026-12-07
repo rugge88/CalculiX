@@ -522,6 +522,35 @@ case("Plastic bending thin: S8/UM5 mid-span uz ratio",
      1.0, "native S8 (3D J2), same deck, L/t = 100", 0.0,
      lo=0.90, hi=1.10)
 
+# Plastic bending with NLGEOM (corotational UM4/UM5: layered plastic
+# fint projected with P + geometric term from the membrane
+# resultants; consistent FD tangent) vs the native S8R shell under
+# the same imposed tip displacement. uz = -1.0 L is well into the
+# plastic regime and involves a large rotation (tip ux ~ -0.98 L)
+case("Plastic bending NLGEOM uz=-1.0: UM4/S8R mid-span uz ratio",
+     "bendpl_nlgeom100_um4_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_nlgeom100_um4_n32x4.inp", 0.5, False)
+     / mid_uz_at(w, "bendpl_nlgeom100_s8r_n32x4.inp", 0.5, True),
+     1.0, "native S8R NLGEOM, same deck", 0.0, lo=0.97, hi=1.03)
+
+case("Plastic bending NLGEOM uz=-1.0: UM5/S8R mid-span uz ratio",
+     "bendpl_nlgeom100_um5_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_nlgeom100_um5_n32x4.inp", 0.5, False)
+     / mid_uz_at(w, "bendpl_nlgeom100_s8r_n32x4.inp", 0.5, True),
+     1.0, "native S8R NLGEOM, same deck", 0.0, lo=0.97, hi=1.03)
+
+case("Plastic bending NLGEOM uz=-0.8: UM4/S8R mid-span uz ratio",
+     "bendpl_nlgeom080_um4_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_nlgeom080_um4_n32x4.inp", 0.5, False)
+     / mid_uz_at(w, "bendpl_nlgeom080_s8r_n32x4.inp", 0.5, True),
+     1.0, "native S8R NLGEOM, same deck", 0.0, lo=0.97, hi=1.03)
+
+case("Plastic bending NLGEOM uz=-0.8: UM5/S8R mid-span uz ratio",
+     "bendpl_nlgeom080_um5_n32x4.inp",
+     lambda w: mid_uz_at(w, "bendpl_nlgeom080_um5_n32x4.inp", 0.5, False)
+     / mid_uz_at(w, "bendpl_nlgeom080_s8r_n32x4.inp", 0.5, True),
+     1.0, "native S8R NLGEOM, same deck", 0.0, lo=0.97, hi=1.03)
+
 
 def cylthick_ur(w, deck):
     """Mean |u_r| of the MIDR ring at the last increment (dat file)."""

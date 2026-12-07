@@ -1172,6 +1172,142 @@
       END
 !
 !     ---------------------------------------------------------------
+!     cora_fgeoN: Green-Lagrange membrane geometric force given the
+!     membrane stress resultants directly (elastoplastic case). The
+!     local material fint already contains the B^T N term evaluated
+!     with the full Green-Lagrange membrane strain (ee + 1/2 q), so
+!     here only the gradient term int gt^T (1/2 amat N) dA remains.
+!     fngp(k,kp) is the membrane force resultant per unit reference
+!     area at Gauss point kp (same 2x2 ordering as um4pl: kp=1 (-,-),
+!     2 (+,-), 3 (+,+), 4 (-,+)).
+!
+      SUBROUTINE cora_fgeoN(xloc,uloc,nn,fngp,fgeo)
+!
+      IMPLICIT NONE
+!
+      INTEGER nn,i,k,kp,ig,kg2
+      REAL*8 xloc(4,3),uloc(6*nn),fngp(3,4),fgeo(6*nn)
+      REAL*8 r,s,detJm,detinvJm
+      REAL*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      REAL*8 dNx(4),dNy(4),g(6),q(3),fn(3)
+      REAL*8 amat(6,3),w6(6),dd,g_p(4,2)
+!
+      g_p(1,1)=-0.577350269189626d0
+      g_p(2,1)=+0.577350269189626d0
+      g_p(3,1)=+0.577350269189626d0
+      g_p(4,1)=-0.577350269189626d0
+      g_p(1,2)=-0.577350269189626d0
+      g_p(2,2)=-0.577350269189626d0
+      g_p(3,2)=+0.577350269189626d0
+      g_p(4,2)=+0.577350269189626d0
+!
+      do i=1,6*nn
+         fgeo(i)=0.d0
+      enddo
+!
+      do kp=1,4
+         r=g_p(kp,1)
+         s=g_p(kp,2)
+         call us4_Ni(r,s,xloc,Nrs,dNr,dNs,Jm,invJm,detJm,
+     &        detinvJm,dNx,dNy)
+!
+!     translation gradients
+!
+         do k=1,6
+            g(k)=0.d0
+         enddo
+         do k=1,nn
+            g(1)=g(1)+dNx(k)*uloc(6*(k-1)+1)
+            g(2)=g(2)+dNy(k)*uloc(6*(k-1)+1)
+            g(3)=g(3)+dNx(k)*uloc(6*(k-1)+2)
+            g(4)=g(4)+dNy(k)*uloc(6*(k-1)+2)
+            g(5)=g(5)+dNx(k)*uloc(6*(k-1)+3)
+            g(6)=g(6)+dNy(k)*uloc(6*(k-1)+3)
+         enddo
+!
+!     quadratic correction q = 1/2 * d(g^T g)/d(gradient) components
+!
+         q(1)=g(1)*g(1)+g(3)*g(3)+g(5)*g(5)
+         q(2)=g(2)*g(2)+g(4)*g(4)+g(6)*g(6)
+         q(3)=g(1)*g(2)+g(3)*g(4)+g(5)*g(6)
+!
+!     membrane force resultants at this Gauss point (given)
+!
+         do k=1,3
+            fn(k)=fngp(k,kp)
+         enddo
+!
+!     derivative of q with respect to the translation gradients
+!
+         do k=1,6
+            do ig=1,3
+               amat(k,ig)=0.d0
+            enddo
+         enddo
+         amat(1,1)=2.d0*g(1)
+         amat(3,1)=2.d0*g(3)
+         amat(5,1)=2.d0*g(5)
+         amat(2,2)=2.d0*g(2)
+         amat(4,2)=2.d0*g(4)
+         amat(6,2)=2.d0*g(6)
+         amat(1,3)=g(2)
+         amat(2,3)=g(1)
+         amat(3,3)=g(4)
+         amat(4,3)=g(3)
+         amat(5,3)=g(6)
+         amat(6,3)=g(5)
+         do k=1,6
+            w6(k)=0.d0
+            do ig=1,3
+               w6(k)=w6(k)+0.5d0*amat(k,ig)*fn(ig)
+            enddo
+         enddo
+!
+!     fgeo = int gt^T (1/2 amat N) dA
+!
+         do k=1,6
+            dd=w6(k)
+            do ig=1,nn
+               kg2=6*(ig-1)+(k+1)/2
+               if(mod(k,2).eq.1) then
+                  fgeo(kg2)=fgeo(kg2)+dd*dNx(ig)*detJm
+               else
+                  fgeo(kg2)=fgeo(kg2)+dd*dNy(ig)*detJm
+               endif
+            enddo
+         enddo
+      enddo
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
+!     cora_fintp: corotational internal force with a user supplied
+!     LOCAL fint (e.g. the layered elastoplastic fint, which is not
+!     K*u): fint = P^T (floc + fgeoN), with P the corotational
+!     projector and fgeoN built from the membrane stress resultants
+!     fngp(3,4). The local fint must already include the B^T N term
+!     with the full Green-Lagrange membrane strain.
+!
+      SUBROUTINE cora_fintp(xd,x0,vl,nn,r0,iul,floc,fngp,fint)
+!
+      IMPLICIT NONE
+!
+      INTEGER nn,iul
+      REAL*8 xd(4,3),x0(4,3),vl(6,4),r0(3,3,4)
+      REAL*8 floc(6*nn),fngp(3,4),fint(6*nn)
+      REAL*8 uloc(6*nn),proj(6*nn,6*nn),fgeo(6*nn)
+      REAL*8 tm(3,3),tmg(6*nn,6*nn),xloc(4,3),yloc(4,3)
+!
+      call cora_projan(xd,x0,vl,nn,r0,iul,uloc,proj)
+      call cora_setup(xd,x0,vl,nn,r0,iul,tm,tmg,xloc,uloc,yloc)
+      call cora_fgeoN(xloc,uloc,nn,fngp,fgeo)
+      fint=matmul(transpose(proj),floc+fgeo)
+!
+      RETURN
+      END
+!
+!     ---------------------------------------------------------------
 !     cora_tangent: consistent tangent of the corotational internal
 !     force by element level central finite differences. The local
 !     stiffness matrix is constant, so the only nonlinear parts are

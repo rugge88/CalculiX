@@ -1,7 +1,7 @@
 # User elements recap — NLGEOM / plasticity / geometry status
 
 Date: 2026-12-06. Branch: `vibe/um7-eas-4e9ef1` (PR #4).
-All numbers from `test/um4/run.py` (70/70 PASS locally) and the docs
+All numbers from `test/um4/run.py` (74/74 PASS locally) and the docs
 referenced. "Flat" = shell in a plane / straight strip; "curved" =
 faceted or genuinely curved surfaces (cylinders, arcs).
 
@@ -9,8 +9,8 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 
 | element | type | NLGEOM | plasticity | flat geometry | curved geometry | known malfunctions / missing benchmarks |
 |---|---|---|---|---|---|---|
-| **UM4** (UM4C control) | 4-node shell, MITC4+ membrane, 6 dof | ✅ **corotational (cora2d, US45 engine), flat AND warped elastic paths**: flat strip P=-1 uz -5.990 vs S8R -5.979, 0.75L ux -3.524 vs -3.550; warped arch shell P=-0.2 uy -1.1656 vs S8R -1.1105 (5%). plastic+NLGEOM errors out (cora_fint elastic-only) | total-strain J2, layered (route A) | ✅ exact vs Ko/Lee/Bathe 2016, beam/Kirchhoff, membrane analytic | ✅ warped covariant path (Cook, cylinders, torsion) | UM4C diverges on curved membrane-dominated cases (25 rad vs 0.32 Bredt) |
-| **UM5** | same shell as UM4, flow theory | ✅ **corotational (cora2d), flat + warped elastic paths** (same values as UM4); plastic+NLGEOM not yet | incremental J2 flow theory, exact consistent tangent | ✅ (Cook 23.41, strip, plastic plateau) | ✅ | solid-tip-BC plastic bending not in suite |
+| **UM4** (UM4C control) | 4-node shell, MITC4+ membrane, 6 dof | ✅ **corotational (cora2d, US45 engine), flat AND warped elastic paths**: flat strip P=-1 uz -5.990 vs S8R -5.979, 0.75L ux -3.524 vs -3.550; warped arch shell P=-0.2 uy -1.1656 vs S8R -1.1105 (5%). ✅ **plastic+NLGEOM (flat)**: layered plastic fint with GL membrane strain projected with P + geometric term from membrane resultants (cora_fintp), consistent FD tangent; uz=-1.0L mid uz ratio vs S8R 1.0019, uz=-0.8L 1.0093; warped+plastic+NLGEOM still errors out | total-strain J2, layered (route A) | ✅ exact vs Ko/Lee/Bathe 2016, beam/Kirchhoff, membrane analytic | ✅ warped covariant path (Cook, cylinders, torsion) | UM4C diverges on curved membrane-dominated cases (25 rad vs 0.32 Bredt); flat plastic+NLGEOM stalls past tip uz ≈ -1.17 L (limit cycle in rotation dofs — documented limit) |
+| **UM5** | same shell as UM4, flow theory | ✅ **corotational (cora2d), flat + warped elastic paths** (same values as UM4); ✅ **plastic+NLGEOM (flat)** like UM4 (um4plflow fintgN + cora_fintp): uz=-1.0L mid uz ratio vs S8R 1.0010, uz=-0.8L 1.0082 | incremental J2 flow theory, exact consistent tangent | ✅ (Cook 23.41, strip, plastic plateau) | ✅ | same stall limit as UM4 past uz ≈ -1.17 L |
 | **UM6** | 8-node hex solid, trilinear, 3 dof | ✅ **TL Green-Lagrange** (same as UM7/C3D8): cantilever P=1 uz -1.71252 vs C3D8 -1.71254; 90° curved arch NLGEOM tip uy -0.54961 = C3D8 (match) | layered 3D J2 flow theory | ✅ thick cylinder = C3D8 exact (5.769e-4), uniaxial exact | ⚠️ membrane-locks on faceted curved (Cook 8.53 vs 22.44; B2b ~5x stiff at 32x8x4, ok at 64x16x8) | shear-locks in bending; B-bar removed (plastic-front stall); stress output via extrapolate_um67; plastic on curved membrane stalls (B2b ~22% load) |
 | **UM7** | UM6 + MITC4+ ANS membrane | ✅ **TL Green-Lagrange** (like native C3D8 / Unical solid-shells): E=0.5(FᵀF−I), PK2, X0=co, u=v; validated vs C3D8 NLGEOM (P=1: -1.71252 vs -1.71254; big rot 0.75L: -3.10491 vs -3.10489). UL-pure variant double-counted rigid rotation (~1.9x off at 0.25L) — replaced | layered 3D J2 (same as UM6), works with NLGEOM (flat bending strip plastic+NLGEOM converges, mid uz -0.26373 = linear-geom value) | ✅ Cook 22.5174, rot30 rotation-invariant, plastic bending converges (mid uz -0.26373 vs S8R -0.21715, ratio 0.8234) | ⚠️ elastic OK on thick cylinder (=C3D8 5.77e-4); **plastic on curved geometry stalls at the yield front** (tube torsion T≈0.35≈T_y; B2b ~22%) | torsion plastic on curved tube missing (stalls); see M5 update in UM7_TEST_PLAN.md |
 | **US45** | flat shell 4-node 5-dof (+ artificial rotz) | n/a (flat only) | — | ✅ in cross-element windows | ❌ flat-projection locks on curved geometry (curved strip -0.63 vs -2.39) | curved geometry unsupported by design |
@@ -26,6 +26,7 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 | Cantilever NLGEOM UM6=UM7 (TL-GL) / C3D8 | -1.71252 / -1.71254 | linear -2.3857 / -1.7950; big rot 0.75L ux -3.10491 / -3.10489 |
 | Arch 90° NLGEOM tip uy UM6=UM7 / C3D8 | -0.54961 / -0.54961 | curved-geometry TL validation |
 | Plastic bending -0.7: UM7 / S8R mid uz | -0.26373 / -0.21715 | ratio 0.8234 (window 0.75-1.10) |
+| Plastic bending NLGEOM uz=-1.0L: UM4/S8R mid uz ratio | 1.0019 | bendpl_nlgeom100 decks; UM5 1.0010; uz=-0.8L: UM4 1.0093, UM5 1.0082 |
 | Plastic torsion T=0.5 S8R twist | 0.14829 | elastic analytic 0.0207 |
 | Solid shaft plast torsion θ=0.2: UM6=UM7=C3D8 T | 11.9744 | analytic T(θ)=20.898, T_p=4/3 T_y=20.944 NOT reached (hex torsion locking; element-vs-element exact) |
 | Lamé plast cyl p=2.6: UM6 / UM7 / C3D8 mid u_r | 7.1456e-4 / 7.1489e-4 / 7.1456e-4 | analytic Hill 8.516e-4; UM6=UM7=C3D8 to 4 digits |
@@ -84,11 +85,13 @@ gap** (US45 shows the route).
    Green-Lagrange adopted for UM7 NLGEOM (see section above) — matches
    C3D8 to 4 digits at P=1 and at 0.75L rotation. Corotational remains
    relevant only for the 2D shell elements (US45/UM4/UM5).
-2. **UM4/UM5 NLGEOM**: ~~flat + warped elastic paths~~ **done**
-   (cora2d corotational on both; flat matches S8R at P=1 and 0.75L,
-   warped arch shell within 5% of S8R). Remaining: plastic+NLGEOM
-   (cora_fint is elastic-only K*u; needs the layered plastic fint
-   projected with P — errors out by design).
+2. **UM4/UM5 NLGEOM**: flat + warped elastic paths **done** (cora2d
+   corotational; flat matches S8R at P=1 and 0.75L, warped arch shell
+   within 5% of S8R). ✅ **plastic+NLGEOM (flat) done**: fint =
+   Pᵀ(floc_plastic(GL membrane) + fgeoN(membrane resultants)),
+   tangent = element-level FD of the same fint; matches S8R NLGEOM to
+   0.2-1% mid-uz at uz=-1.0L/-0.8L. Remaining: warped+plastic+NLGEOM
+   (still guarded), and convergence past uz ≈ -1.17 L.
 3. ~~UM6 NLGEOM validation on curved~~ **done** (arch 90° NLGEOM = C3D8);
    UM6 locking on faceted curved is design-limited.
 4. Missing benchmarks: elastoplastic solid shaft torsion

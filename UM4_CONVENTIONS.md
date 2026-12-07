@@ -369,3 +369,34 @@ One convention for every user element, no per-element hacks:
   current state because nonlingeo.c sets vold=v before assembly) and
   `resultsmech_um6/7` (u=v). Plastic state stays in xstate(1..7): no
   conflict, no rotation tracking needed in TL mode.
+
+## 17. Plastic + NLGEOM for UM4/UM5 (corotational, flat path)
+
+- `cora_fint` is elastic-only (`K*u` based): routing the plastic
+  residual through it is wrong. The plastic+NLGEOM fint is instead
+  `fint = Pᵀ (floc_plastic + fgeoN)`, where `floc_plastic` is the
+  layered fint (`um4pl_fintgN_flat` / `um4plflow_fintgN_flat`) with the
+  Green-Lagrange quadratic membrane correction 1/2 q added to the
+  membrane strain, plus elastic shear `Ks*uloc` and the drilling
+  penalty, all in the corotational local frame with `uloc` from
+  `cora_setup`; `fgeoN` (`cora_fgeoN`) is the `gtᵀ(1/2 amat N)` term
+  built from the per-Gauss-point membrane resultants `fngp(3,4)`
+  returned by the layered fint; `P` is the projector from
+  `cora_projan`. Packaged as `um4pl_fintg_cora` /
+  `um4plflow_fintg_cora` (um4pl_sub.f), used by BOTH resultsmech_um4
+  (residual) and e_c3d_um4 (tangent).
+- Tangent: element-level central FD of that same fint (48 wrapper
+  calls) — the analytic `cora_tangenta` with the plastic algorithmic
+  Kf is NOT consistent enough (misses the q-plastic coupling) and the
+  Newton iteration limit-cycles once plasticity engages.
+- Elastic limit of the plastic+NLGEOM path = elastic corotational path
+  to 5 digits (verified at sub-yield load).
+- Validation vs S8R NLGEOM on the plastic bending strip (L/t=100,
+  imposed tip uz): uz=-1.0L mid-uz ratio UM4/S8R 1.0019, UM5/S8R
+  1.0010 (tip ux -0.981/-0.982 vs -0.977); uz=-0.8L ratios 1.0093 /
+  1.0082. Locked as run.py cases bendpl_nlgeom100/080_*.
+- **Limit**: past tip uz ≈ -1.17 L the iteration limit-cycles in the
+  rotation dofs (residual floor ~1e-6 vs force scale ~2.5e-5) —
+  documented v1 design limit, like the UM6/UM7 yield-front stall.
+- Warped + plastic + NLGEOM still errors out by design (guarded in
+  both e_c3d_um4.f and resultsmech_um4.f).

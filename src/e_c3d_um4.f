@@ -214,7 +214,7 @@
      &  ithermal(*),i,j,k,i1,nmethod,kk,nelcon(2,*),nrhcon(*),
      &  nalcon(2,*),
      &  ielmat(mi(3),*),ielorien(mi(3),*),ipkon(*),indexe,
-     &  ntmat_,nope,norien,ihyper,iexpl,kode,imat,iorien,istiff,
+     &  ntmat_,nope,norien,ihyper,iexpl,kode,imat,iorien,istiff,idof,node,
      &  ncmat_,intscheme,istep,iinc,ipompc(*),nodempc(3,*),
      &  nmpc,ikmpc(*),ilmpc(*),ne0,ndof,istartset(*),iendset(*),
      &  ialset(*),ntie,integerglob(*),nasym,nplicon(0:ntmat_,*),
@@ -243,7 +243,8 @@
      &  Qin(3,3),Qs(2,2),Qinavg(3,3),Qsavg(2,2),wmax,zres,
      &  elcon(0:ncmat_,ntmat_,*),uegpl(24),ushpl(24),Vnpl(4,3),
      &  ETpl(3,12,4),gampl(4),
-     &  xg0(4,3),xgd(4,3),vl6(6,4),r0(3,3,4),uloc(24),yloc(4,3)
+     &  xg0(4,3),xgd(4,3),vl6(6,4),r0(3,3,4),uloc(24),yloc(4,3),
+     &  xdp(4,3),xdm(4,3),vlp(6,4),vlm(6,4),fp(24),fm(24),htu,hru,htl
       logical mitcmem,warped
 !
       intent(in) co,kon,lakonl,p1,p2,omx,bodyfx,nbody,
@@ -439,10 +440,11 @@
 !     with the corotational ones.
 !
       if(iperturb(2).eq.1) then
-        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1
+     &       .and.warped) then
           write(*,*) '*ERROR in e_c3d_um4: NLGEOM+plasticity not yet'
-          write(*,*) '       supported for UM4/UM5 (cora_fint is'
-          write(*,*) '       elastic-only, K*u based)'
+          write(*,*) '       supported for warped UM4/UM5 (flat is'
+          write(*,*) '       supported via the corotational projector)'
           call exit(201)
         endif
         do i=1,nope
@@ -485,16 +487,23 @@
      &         plicon,nplicon,npmat_,ntmat_,imat,Kshell)
           call um4w_mass(xg,h,rho,Mshell,konl)
         else
-          do i=1,4
-            do j=1,3
-              ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
-     &             +tm(j,2)*vold(2,konl(i))
-     &             +tm(j,3)*vold(3,konl(i))
-              ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
-     &             +tm(j,2)*vold(5,konl(i))
-     &             +tm(j,3)*vold(6,konl(i))
+          if(iperturb(2).eq.1) then
+!           NLGEOM flat: corotational local displacements uloc
+            do k=1,24
+              ushpl(k)=uloc(k)
             enddo
-          enddo
+          else
+            do i=1,4
+              do j=1,3
+                ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
+     &               +tm(j,2)*vold(2,konl(i))
+     &               +tm(j,3)*vold(3,konl(i))
+                ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
+     &               +tm(j,2)*vold(5,konl(i))
+     &               +tm(j,3)*vold(6,konl(i))
+              enddo
+            enddo
+          endif
           call um4_center(x,gampl)
           call um4_tri_et(x,gampl,ETpl)
           E=elcon(1,1,imat)
@@ -512,8 +521,70 @@
           Kshell(12,12)=kdmax/10000.d0
           Kshell(18,18)=kdmax/10000.d0
           Kshell(24,24)=kdmax/10000.d0
-          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
           call us4_M(x,h,rho,Mshell)
+          if(iperturb(2).eq.1) then
+!           NLGEOM flat: consistent tangent by element level central
+!           finite differences of the actual plastic corotational
+!           fint (um4pl_fintg_cora)
+            htu=0.d0
+            do i=1,nope
+              j=i+1
+              if(j.gt.nope) j=1
+              dd=dsqrt((xg0(j,1)-xg0(i,1))**2
+     &             +(xg0(j,2)-xg0(i,2))**2+(xg0(j,3)-xg0(i,3))**2)
+              if(dd.gt.htu) htu=dd
+            enddo
+            htu=1.d-6*htu
+            hru=1.d-6
+            do idof=1,24
+              node=(idof-1)/6+1
+              k=idof-6*(node-1)
+              if(k.le.3) then
+                htl=htu
+              else
+                htl=hru
+              endif
+              do i=1,nope
+                do j=1,3
+                  xdp(i,j)=xgd(i,j)
+                  xdm(i,j)=xgd(i,j)
+                enddo
+                do j=1,6
+                  vlp(j,i)=vl6(j,i)
+                  vlm(j,i)=vl6(j,i)
+                enddo
+              enddo
+              if(k.le.3) then
+                xdp(node,k)=xdp(node,k)+htl
+                xdm(node,k)=xdm(node,k)-htl
+              else
+                vlp(k,node)=vlp(k,node)+htl
+                vlm(k,node)=vlm(k,node)-htl
+              endif
+              call um4pl_fintg_cora(xdp,xg0,vlp,r0,nope,x,ETpl,h,
+     &             Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,fp)
+              call um4pl_fintg_cora(xdm,xg0,vlm,r0,nope,x,ETpl,h,
+     &             Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,fm)
+              do i=1,24
+                s(i,idof)=(fp(i)-fm(i))/(2.d0*htl)
+              enddo
+            enddo
+            do i=1,24
+              do j=i+1,24
+                dd=0.5d0*(s(i,j)+s(j,i))
+                s(i,j)=dd
+                s(j,i)=dd
+              enddo
+            enddo
+            Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+            do i=1,ndof*nope
+              do j=1,ndof*nope
+                sm(i,j)=Mshell(i,j)
+              enddo
+            enddo
+            return
+          endif
+          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
         endif
         dd=0.d0
         do i=1,24
@@ -567,16 +638,23 @@
      &         plicon,nplicon,npmat_,ntmat_,imat,stini,Kshell)
           call um4w_mass(xg,h,rho,Mshell,konl)
         else
-          do i=1,4
-            do j=1,3
-              ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
-     &             +tm(j,2)*vold(2,konl(i))
-     &             +tm(j,3)*vold(3,konl(i))
-              ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
-     &             +tm(j,2)*vold(5,konl(i))
-     &             +tm(j,3)*vold(6,konl(i))
+          if(iperturb(2).eq.1) then
+!           NLGEOM flat: corotational local displacements uloc
+            do k=1,24
+              ushpl(k)=uloc(k)
             enddo
-          enddo
+          else
+            do i=1,4
+              do j=1,3
+                ushpl(6*(i-1)+j)=tm(j,1)*vold(1,konl(i))
+     &               +tm(j,2)*vold(2,konl(i))
+     &               +tm(j,3)*vold(3,konl(i))
+                ushpl(6*(i-1)+3+j)=tm(j,1)*vold(4,konl(i))
+     &               +tm(j,2)*vold(5,konl(i))
+     &               +tm(j,3)*vold(6,konl(i))
+              enddo
+            enddo
+          endif
           call um4_center(x,gampl)
           call um4_tri_et(x,gampl,ETpl)
           E=elcon(1,1,imat)
@@ -594,8 +672,73 @@
           Kshell(12,12)=kdmax/10000.d0
           Kshell(18,18)=kdmax/10000.d0
           Kshell(24,24)=kdmax/10000.d0
-          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
           call us4_M(x,h,rho,Mshell)
+          if(iperturb(2).eq.1) then
+!           NLGEOM flat: consistent tangent by element level central
+!           finite differences of the actual plastic corotational
+!           fint (um4plflow_fintg_cora, start-of-increment state
+!           kept fixed)
+            htu=0.d0
+            do i=1,nope
+              j=i+1
+              if(j.gt.nope) j=1
+              dd=dsqrt((xg0(j,1)-xg0(i,1))**2
+     &             +(xg0(j,2)-xg0(i,2))**2+(xg0(j,3)-xg0(i,3))**2)
+              if(dd.gt.htu) htu=dd
+            enddo
+            htu=1.d-6*htu
+            hru=1.d-6
+            do idof=1,24
+              node=(idof-1)/6+1
+              k=idof-6*(node-1)
+              if(k.le.3) then
+                htl=htu
+              else
+                htl=hru
+              endif
+              do i=1,nope
+                do j=1,3
+                  xdp(i,j)=xgd(i,j)
+                  xdm(i,j)=xgd(i,j)
+                enddo
+                do j=1,6
+                  vlp(j,i)=vl6(j,i)
+                  vlm(j,i)=vl6(j,i)
+                enddo
+              enddo
+              if(k.le.3) then
+                xdp(node,k)=xdp(node,k)+htl
+                xdm(node,k)=xdm(node,k)-htl
+              else
+                vlp(k,node)=vlp(k,node)+htl
+                vlm(k,node)=vlm(k,node)-htl
+              endif
+              call um4plflow_fintg_cora(xdp,xg0,vlp,r0,nope,x,ETpl,h,
+     &             Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,
+     &             stini,fp,stnew)
+              call um4plflow_fintg_cora(xdm,xg0,vlm,r0,nope,x,ETpl,h,
+     &             Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,
+     &             stini,fm,stnew)
+              do i=1,24
+                s(i,idof)=(fp(i)-fm(i))/(2.d0*htl)
+              enddo
+            enddo
+            do i=1,24
+              do j=i+1,24
+                dd=0.5d0*(s(i,j)+s(j,i))
+                s(i,j)=dd
+                s(j,i)=dd
+              enddo
+            enddo
+            Mshell=matmul(matmul(transpose(tmg),Mshell),tmg)
+            do i=1,ndof*nope
+              do j=1,ndof*nope
+                sm(i,j)=Mshell(i,j)
+              enddo
+            enddo
+            return
+          endif
+          Kshell=matmul(matmul(transpose(tmg),Kshell),tmg)
         endif
         do i=1,ndof*nope
           do j=1,ndof*nope

@@ -793,6 +793,106 @@
       return
       end
 !
+!     NLGEOM variant of um4pl_fintg_flat: the membrane strain gets
+!     the Green-Lagrange quadratic correction 1/2 q (translation
+!     gradients of ushell, same formulas as cora_fgeoN), and the
+!     membrane stress resultants per unit reference area at the 4
+!     Gauss points are returned in fngp(3,4) (kp order: (-,-),(+,-),
+!     (+,+),(-,+)) for the corotational geometric term cora_fgeoN
+      subroutine um4pl_fintgN_flat(x,ET,h,ushell,E,un,plicon,nplicon,
+     &     npmat_,ntmat_,imat,fint,fngp)
+      implicit none
+      integer npmat_,ntmat_,imat
+      integer nplicon(0:ntmat_,*)
+      real*8 x(4,3),ET(3,12,4),h,ushell(24),E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 fint(24),fngp(3,4)
+      real*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      real*8 detJm,detinvJm,dNx(4),dNy(4)
+      real*8 bm(3,24),bb(3,24),Bl(3,24),Qm(3,3)
+      real*8 epsl(3),sig(3),g_p(4,2),dd,wk
+      real*8 tl(5),wl(5),g(6),q(3)
+      integer i,n,kp,l,kk
+!
+      g_p(1,1)=-0.577350269189626d0
+      g_p(2,1)=+0.577350269189626d0
+      g_p(3,1)=+0.577350269189626d0
+      g_p(4,1)=-0.577350269189626d0
+      g_p(1,2)=-0.577350269189626d0
+      g_p(2,2)=-0.577350269189626d0
+      g_p(3,2)=+0.577350269189626d0
+      g_p(4,2)=+0.577350269189626d0
+!
+      tl(1)=-1.d0
+      tl(2)=-0.5d0
+      tl(3)=0.d0
+      tl(4)=+0.5d0
+      tl(5)=+1.d0
+      wl(1)=1.d0/6.d0
+      wl(2)=4.d0/6.d0
+      wl(3)=2.d0/6.d0
+      wl(4)=4.d0/6.d0
+      wl(5)=1.d0/6.d0
+!
+      fint(:)=0.d0
+      fngp(:,:)=0.d0
+!
+      do kp=1,4
+        call us4_Ni(g_p(kp,1),g_p(kp,2),x,Nrs,dNr,dNs,Jm,
+     &       invJm,detJm,detinvJm,dNx,dNy)
+        call um4_Bm(x,ET,g_p(kp,1),g_p(kp,2),bm)
+        call us4_Bbi(dNx,dNy,bb)
+!
+!     translation gradients and Green-Lagrange quadratic term
+!
+        do i=1,6
+          g(i)=0.d0
+        enddo
+        do n=1,4
+          g(1)=g(1)+dNx(n)*ushell(6*(n-1)+1)
+          g(2)=g(2)+dNy(n)*ushell(6*(n-1)+1)
+          g(3)=g(3)+dNx(n)*ushell(6*(n-1)+2)
+          g(4)=g(4)+dNy(n)*ushell(6*(n-1)+2)
+          g(5)=g(5)+dNx(n)*ushell(6*(n-1)+3)
+          g(6)=g(6)+dNy(n)*ushell(6*(n-1)+3)
+        enddo
+        q(1)=g(1)*g(1)+g(3)*g(3)+g(5)*g(5)
+        q(2)=g(2)*g(2)+g(4)*g(4)+g(6)*g(6)
+        q(3)=g(1)*g(2)+g(3)*g(4)+g(5)*g(6)
+!
+        do l=1,5
+          wk=wl(l)*0.5d0*h*detJm
+          do i=1,3
+            do n=1,24
+              Bl(i,n)=bm(i,n)+tl(l)*0.5d0*h*bb(i,n)
+            enddo
+          enddo
+          do i=1,3
+            epsl(i)=0.d0
+            do n=1,24
+              epsl(i)=epsl(i)+Bl(i,n)*ushell(n)
+            enddo
+          enddo
+          epsl(1)=epsl(1)+0.5d0*q(1)
+          epsl(2)=epsl(2)+0.5d0*q(2)
+          epsl(3)=epsl(3)+0.5d0*q(3)
+          call um4pl_eps(epsl,E,un,plicon,nplicon,npmat_,ntmat_,
+     &         imat,sig,Qm)
+          do i=1,3
+            fngp(i,kp)=fngp(i,kp)+wk*sig(i)
+          enddo
+          do n=1,24
+            dd=0.d0
+            do i=1,3
+              dd=dd+Bl(i,n)*sig(i)
+            enddo
+            fint(n)=fint(n)+wk*dd
+          enddo
+        enddo
+      enddo
+      return
+      end
+!
 !     true internal force vector for the warped (covariant) layered
 !     elastoplastic shell: layered integral of B^T sigma plus elastic
 !     transverse shear and the director drilling penalty; the diagonal
@@ -1674,5 +1774,183 @@ c       degenerate: elastic tangent
           enddo
         enddo
       enddo
+      return
+      end
+!
+!     NLGEOM variant of um4plflow_fintg_flat: Green-Lagrange
+!     quadratic membrane correction 1/2 q (same formulas as
+!     cora_fgeoN) and membrane stress resultants fngp(3,4) per Gauss
+!     point for the corotational geometric term cora_fgeoN
+      subroutine um4plflow_fintgN_flat(x,ET,h,ushell,E,un,plicon,
+     &     nplicon,npmat_,ntmat_,imat,stini,fint,fngp,stnew)
+      implicit none
+      integer npmat_,ntmat_,imat
+      integer nplicon(0:ntmat_,*)
+      real*8 x(4,3),ET(3,12,4),h,ushell(24),E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 stini(4,20),stnew(4,20),fint(24),fngp(3,4)
+      real*8 Nrs(4),dNr(4),dNs(4),Jm(2,2),invJm(2,2)
+      real*8 detJm,detinvJm,dNx(4),dNy(4)
+      real*8 bm(3,24),bb(3,24),Bl(3,24),Qm(3,3)
+      real*8 epsl(3),sig(3),g_p(4,2),dd,wk,stn(4)
+      real*8 tl(5),wl(5),g(6),q(3)
+      integer i,n,kp,l,kk
+!
+      g_p(1,1)=-0.577350269189626d0
+      g_p(2,1)=+0.577350269189626d0
+      g_p(3,1)=+0.577350269189626d0
+      g_p(4,1)=-0.577350269189626d0
+      g_p(1,2)=-0.577350269189626d0
+      g_p(2,2)=-0.577350269189626d0
+      g_p(3,2)=+0.577350269189626d0
+      g_p(4,2)=+0.577350269189626d0
+!
+      tl(1)=-1.d0
+      tl(2)=-0.5d0
+      tl(3)=0.d0
+      tl(4)=+0.5d0
+      tl(5)=+1.d0
+      wl(1)=1.d0/6.d0
+      wl(2)=4.d0/6.d0
+      wl(3)=2.d0/6.d0
+      wl(4)=4.d0/6.d0
+      wl(5)=1.d0/6.d0
+!
+      fint(:)=0.d0
+      fngp(:,:)=0.d0
+      kk=0
+      do kp=1,4
+        call us4_Ni(g_p(kp,1),g_p(kp,2),x,Nrs,dNr,dNs,Jm,
+     &       invJm,detJm,detinvJm,dNx,dNy)
+        call um4_Bm(x,ET,g_p(kp,1),g_p(kp,2),bm)
+        call us4_Bbi(dNx,dNy,bb)
+!
+!     translation gradients and Green-Lagrange quadratic term
+!
+        do i=1,6
+          g(i)=0.d0
+        enddo
+        do n=1,4
+          g(1)=g(1)+dNx(n)*ushell(6*(n-1)+1)
+          g(2)=g(2)+dNy(n)*ushell(6*(n-1)+1)
+          g(3)=g(3)+dNx(n)*ushell(6*(n-1)+2)
+          g(4)=g(4)+dNy(n)*ushell(6*(n-1)+2)
+          g(5)=g(5)+dNx(n)*ushell(6*(n-1)+3)
+          g(6)=g(6)+dNy(n)*ushell(6*(n-1)+3)
+        enddo
+        q(1)=g(1)*g(1)+g(3)*g(3)+g(5)*g(5)
+        q(2)=g(2)*g(2)+g(4)*g(4)+g(6)*g(6)
+        q(3)=g(1)*g(2)+g(3)*g(4)+g(5)*g(6)
+!
+        do l=1,5
+          kk=kk+1
+          wk=wl(l)*0.5d0*h*detJm
+          do i=1,3
+            do n=1,24
+              Bl(i,n)=bm(i,n)+tl(l)*0.5d0*h*bb(i,n)
+            enddo
+          enddo
+          do i=1,3
+            epsl(i)=0.d0
+            do n=1,24
+              epsl(i)=epsl(i)+Bl(i,n)*ushell(n)
+            enddo
+          enddo
+          epsl(1)=epsl(1)+0.5d0*q(1)
+          epsl(2)=epsl(2)+0.5d0*q(2)
+          epsl(3)=epsl(3)+0.5d0*q(3)
+          do i=1,4
+            stn(i)=stini(i,kk)
+          enddo
+          call um4pl_flow_eps(epsl,stn,E,un,plicon,nplicon,npmat_,
+     &         ntmat_,imat,sig,Qm,stnew(1,kk))
+          do i=1,3
+            fngp(i,kp)=fngp(i,kp)+wk*sig(i)
+          enddo
+          do n=1,24
+            dd=0.d0
+            do i=1,3
+              dd=dd+Bl(i,n)*sig(i)
+            enddo
+            fint(n)=fint(n)+wk*dd
+          enddo
+        enddo
+      enddo
+      return
+      end
+!
+!     NLGEOM flat plastic fint for the corotational UM4, packaged as
+!     a pure function of the GLOBAL element state (xgd,xg0,vl6,r0):
+!     local layered plastic fint with Green-Lagrange membrane
+!     strain + elastic shear + drilling penalty in the corotational
+!     local frame, projected with P plus the geometric term built
+!     from the membrane resultants. Used by resultsmech_um4 for the
+!     residual and by e_c3d_um4 (by finite differences) for the
+!     consistent tangent. x/ET/Ds are the corotational local
+!     reference geometry, its strain-displacement data and the
+!     elastic shear stiffness; kdmax is the drilling scale.
+      subroutine um4pl_fintg_cora(xgd,xg0,vl6,r0,nope,x,ET,h,Ds,
+     &     kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,fint)
+      implicit none
+      integer npmat_,ntmat_,imat,nope
+      integer nplicon(0:ntmat_,*)
+      real*8 xgd(4,3),xg0(4,3),vl6(6,4),r0(3,3,4)
+      real*8 x(4,3),ET(3,12,4),h,Ds(2,2),kdmax,E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 fint(24)
+      real*8 xl(4,3),uloc(24),tm(3,3),tmg(24,24),yloc(4,3)
+      real*8 floc(24),fngp(3,4),Ks(24,24)
+      integer i,j
+!
+      do i=1,nope
+        do j=1,3
+          xl(i,j)=x(i,j)
+        enddo
+      enddo
+      call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,xl,uloc,yloc)
+      call um4pl_fintgN_flat(xl,ET,h,uloc,E,un,plicon,nplicon,
+     &     npmat_,ntmat_,imat,floc,fngp)
+      call um4_Ks(xl,Ds,Ks)
+      floc=floc+matmul(Ks,uloc)
+      floc(6)=floc(6)+kdmax/10000.d0*uloc(6)
+      floc(12)=floc(12)+kdmax/10000.d0*uloc(12)
+      floc(18)=floc(18)+kdmax/10000.d0*uloc(18)
+      floc(24)=floc(24)+kdmax/10000.d0*uloc(24)
+      call cora_fintp(xgd,xg0,vl6,nope,r0,0,floc,fngp,fint)
+      return
+      end
+!
+!     same for UM5 (flow theory): the start-of-increment state stini
+!     is an input (kept fixed under the finite-difference tangent),
+!     the updated state stnew is returned
+      subroutine um4plflow_fintg_cora(xgd,xg0,vl6,r0,nope,x,ET,h,Ds,
+     &     kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,stini,fint,
+     &     stnew)
+      implicit none
+      integer npmat_,ntmat_,imat,nope
+      integer nplicon(0:ntmat_,*)
+      real*8 xgd(4,3),xg0(4,3),vl6(6,4),r0(3,3,4)
+      real*8 x(4,3),ET(3,12,4),h,Ds(2,2),kdmax,E,un
+      real*8 plicon(0:2*npmat_,ntmat_,*)
+      real*8 stini(4,20),stnew(4,20),fint(24)
+      real*8 xl(4,3),uloc(24),tm(3,3),tmg(24,24),yloc(4,3)
+      real*8 floc(24),fngp(3,4),Ks(24,24)
+      integer i,j
+!
+      do i=1,nope
+        do j=1,3
+          xl(i,j)=x(i,j)
+        enddo
+      enddo
+      call cora_setup(xgd,xg0,vl6,nope,r0,0,tm,tmg,xl,uloc,yloc)
+      call um4plflow_fintgN_flat(xl,ET,h,uloc,E,un,plicon,nplicon,
+     &     npmat_,ntmat_,imat,stini,floc,fngp,stnew)
+      call um4_Ks(xl,Ds,Ks)
+      floc=floc+matmul(Ks,uloc)
+      floc(6)=floc(6)+kdmax/10000.d0*uloc(6)
+      floc(12)=floc(12)+kdmax/10000.d0*uloc(12)
+      floc(18)=floc(18)+kdmax/10000.d0*uloc(18)
+      floc(24)=floc(24)+kdmax/10000.d0*uloc(24)
+      call cora_fintp(xgd,xg0,vl6,nope,r0,0,floc,fngp,fint)
       return
       end

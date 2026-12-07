@@ -97,7 +97,7 @@
      &     Emem(3),Ebend(3),Eshear(2),Emb(3),Smf(3),tau(2),
      &     alp(3),Ethm(3),Ethf(3),temp_grad,temp_grad0,
      &     ftherm(24),Kshell(24,24),Kmem(24,24),Kb(24,24),Ks(24,24),
-     &     kdmax,fintg(24),wmax,zres,
+     &     kdmax,fintg(24),fintg2(24),fngp(3,4),wmax,zres,
      &     ET(3,12,4),gam(4),Qm(3,3),ETpl(3,12,4),gampl(4),
      &     Vnpl(4,3),ushpl(24),
      &     xg0(4,3),xgd(4,3),vl6(6,4),r0(3,3,4),uloc(24),yloc(4,3),
@@ -239,11 +239,12 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
 !     corotational local frame
 !
       if(iperturb(2).eq.1) then
-        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1) then
+        if(um4pl_active(nplicon,ntmat_,npmat_,imat).eq.1
+     &       .and.warped) then
           write(*,*) '*ERROR in resultsmech_um4: NLGEOM+plasticity not'
-          write(*,*) '       yet supported for UM4/UM5 (cora_fint is'
-          write(*,*) '       elastic-only, K*u based; needs the layered'
-          write(*,*) '       plastic fint projected with P)'
+          write(*,*) '       yet supported for warped UM4/UM5 (flat is'
+          write(*,*) '       supported: layered plastic fint projected'
+          write(*,*) '       with the corotational projector P)'
           call exit(201)
         endif
         do k=1,nope
@@ -664,14 +665,25 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
      &           mitcmem,plicon,nplicon,npmat_,ntmat_,imat,stini,
      &           fintg,stnew)
           else
-            do k=1,4
-              do j=1,3
-                ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
-     &               +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
-                ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
-     &               +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+            if(iperturb(2).eq.1) then
+!             NLGEOM flat: local displacements are the corotational
+!             ones uloc (relative rotations); the layered plastic
+!             fint uses the Green-Lagrange membrane strain and is
+!             projected with P together with the geometric term
+!             built from the membrane resultants fngp
+              do k=1,24
+                ushpl(k)=uloc(k)
               enddo
-            enddo
+            else
+              do k=1,4
+                do j=1,3
+                  ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
+     &                 +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
+                  ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
+     &                 +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+                enddo
+              enddo
+            endif
             call um4_center(x,gampl)
             call um4_tri_et(x,gampl,ETpl)
             E=elcon(1,1,imat)
@@ -680,19 +692,25 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
      &           npmat_,ntmat_,imat,stini,Kshell)
             call um4_Ks(x,Ds,Ks)
             Kshell=Kshell+Ks
-            call um4plflow_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
-     &           nplicon,npmat_,ntmat_,imat,stini,fintg,stnew)
-            fintg=fintg+matmul(Ks,ushpl)
             kdmax=0.d0
             do k=1,24
               if(kdmax.lt.dabs(Kshell(k,k)))
      &             kdmax=dabs(Kshell(k,k))
             enddo
-            fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
-            fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
-            fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
-            fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
-            fintg=matmul(transpose(tmg),fintg)
+            if(iperturb(2).eq.1) then
+              call um4plflow_fintg_cora(xgd,xg0,vl6,r0,nope,x,ETpl,
+     &             h,Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,
+     &             imat,stini,fintg,stnew)
+            else
+              call um4plflow_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
+     &             nplicon,npmat_,ntmat_,imat,stini,fintg,stnew)
+              fintg=fintg+matmul(Ks,ushpl)
+              fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
+              fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
+              fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
+              fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
+              fintg=matmul(transpose(tmg),fintg)
+            endif
           endif
           do j=1,4
             do ll=1,20
@@ -710,14 +728,25 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
      &           plicon,nplicon,npmat_,ntmat_,imat,fintg)
           endif
           if(.not.warped) then
-            do k=1,4
-              do j=1,3
-                ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
-     &               +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
-                ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
-     &               +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+            if(iperturb(2).eq.1) then
+!             NLGEOM flat: local displacements are the corotational
+!             ones uloc (relative rotations); the layered plastic
+!             fint uses the Green-Lagrange membrane strain and is
+!             projected with P together with the geometric term
+!             built from the membrane resultants fngp
+              do k=1,24
+                ushpl(k)=uloc(k)
               enddo
-            enddo
+            else
+              do k=1,4
+                do j=1,3
+                  ushpl(6*(k-1)+j)=tm(j,1)*vl(1,k)
+     &                 +tm(j,2)*vl(2,k)+tm(j,3)*vl(3,k)
+                  ushpl(6*(k-1)+3+j)=tm(j,1)*vl(4,k)
+     &                 +tm(j,2)*vl(5,k)+tm(j,3)*vl(6,k)
+                enddo
+              enddo
+            endif
             call um4_center(x,gampl)
             call um4_tri_et(x,gampl,ETpl)
             call um4pl_Kf(x,ETpl,h,ushpl,E,un,plicon,nplicon,
@@ -732,14 +761,20 @@ c     output thickness level -> simpson layer (t=+1,0,-1 -> 5,3,1)
 !           true internal force: layered integral of B^T sigma
 !           (membrane+bending, plastic) plus elastic shear and
 !           drilling penalty; not the tangent K times u
-            call um4pl_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
-     &           nplicon,npmat_,ntmat_,imat,fintg)
-            fintg=fintg+matmul(Ks,ushpl)
-            fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
-            fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
-            fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
-            fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
-            fintg=matmul(transpose(tmg),fintg)
+            if(iperturb(2).eq.1) then
+              call um4pl_fintg_cora(xgd,xg0,vl6,r0,nope,x,ETpl,h,
+     &             Ds,kdmax,E,un,plicon,nplicon,npmat_,ntmat_,imat,
+     &             fintg)
+            else
+              call um4pl_fintg_flat(x,ETpl,h,ushpl,E,un,plicon,
+     &             nplicon,npmat_,ntmat_,imat,fintg)
+              fintg=fintg+matmul(Ks,ushpl)
+              fintg(6)=fintg(6)+kdmax/10000.d0*ushpl(6)
+              fintg(12)=fintg(12)+kdmax/10000.d0*ushpl(12)
+              fintg(18)=fintg(18)+kdmax/10000.d0*ushpl(18)
+              fintg(24)=fintg(24)+kdmax/10000.d0*ushpl(24)
+              fintg=matmul(transpose(tmg),fintg)
+            endif
           endif
         elseif(warped) then
           Qinavg=0.5d0*Qinavg

@@ -181,7 +181,14 @@ Shipped NLGEOM modes (all validated vs native references, run.py):
 
 | UM4/UM5 (shells, warped) | **corotational (cora2d) + covariant warped stiffness on the reference geometry in the cora local frame** (`um4w_rotxnav` rotates the shared directors) | 90-deg arch shell P=-0.2: UM4=UM5 -1.16562 vs S8R -1.11053 (5%) |
 
-Open NLGEOM items: (a) UM4/UM5 plastic+NLGEOM (cora_fint is
-elastic-only K*u; needs the layered plastic fint projected with P -
-errors out by design), (b) UM6/UM7 plastic on curved at high load
-(B2b/tube-torsion yield-front stall, v1 design limit).
+Open NLGEOM items: ~~(a) UM4/UM5 plastic+NLGEOM~~ **done (flat)**:
+fint = Pᵀ(layered plastic fint with GL membrane strain + fgeoN from
+the membrane resultants) via `um4pl_fintg_cora`/`um4plflow_fintg_cora`
++ `cora_fintp`; tangent = element-level FD of the same fint.
+Validated vs S8R NLGEOM on the plastic bending strip: uz=-1.0L
+mid-uz ratio UM4/S8R 1.0019, UM5/S8R 1.0010; uz=-0.8L 1.0093/1.0082
+(run.py cases bendpl_nlgeom100/080_*). Limit: past uz ≈ -1.17 L the
+Newton iteration limit-cycles in the rotation dofs (v1 design
+limit). Remaining open: (b) warped+plastic+NLGEOM (still guarded),
+(c) UM6/UM7 plastic on curved at high load (B2b/tube-torsion
+yield-front stall, v1 design limit).
