@@ -85,6 +85,15 @@ benchmark shell sottili (R/t=100): lockano o oscillano, e costano il doppio dei 
 Piu' strati nello spessore migliorano ma a costo ~n×. S8R (espanso internamente in
 C3D8R con knots) resta di gran lunga il migliore.
 
+### Multi-strato (01, gen con `--layers`, spessore completo R±t/2)
+| Elemento | strati | n=16 | n=24 | n=48 | S8R rif. n=48 |
+|---|---|---|---|---|---|
+| C3D8R | 1/2/4 | 95.3/95.3/96.5% | 92.9/93.3/93.9% | 87.8% (l=4) | 0.17% |
+| C3D8 | 1/2/4 | 89.9/86.7/84.1% | 83.1/77.6/73.2% | 47.7% (l=4), 56.3% (l=2) | 0.17% |
+
+Piu' strati aiutano lentamente (lock nel piano delle faccette, non nello spessore):
+anche a n=48×4 strati C3D8 resta al 48% di errore. Non competitivi con S8R.
+
 ## Confronto sullo STESSO problema: S8R vs UM7 vs solidi (modelli interi)
 
 ### 01 Scordelis-Lo, rif. −0.3024 — errore % a n=8/16/24/32

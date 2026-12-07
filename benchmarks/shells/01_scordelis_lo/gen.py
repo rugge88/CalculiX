@@ -23,7 +23,7 @@ Q = 90.0
 TH = math.radians(40.0)
 
 
-def build(n, eltype, mode="full"):
+def build(n, eltype, mode="full", layers=1):
     if mode == "full":
         nx, nth = n, 2 * n
         L = 50.0
@@ -99,21 +99,23 @@ def build(n, eltype, mode="full"):
                 lines.append("%8d, %8d, %8d, %8d, %8d" % (
                     eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1)))
     elif eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
-        base = ncor + nx * (nth + 1) + (nx + 1) * nth
-        for i in range(nx + 1):
-            x = L * i / nx
-            for j in range(nth + 1):
-                t = th(j)
-                r = R + T / 2.0
-                lines.append("%8d, %14.8E, %14.8E, %14.8E" % (base + cn(i, j), x, r * math.sin(t), r * math.cos(t)))
+        noff = ncor + nx * (nth + 1) + (nx + 1) * nth  # offset primo strato solido
+        for k in range(layers + 1):  # strati k=0..layers, da R-t/2 a R+t/2
+            r = R - T / 2.0 + T * k / layers
+            for i in range(nx + 1):
+                x = L * i / nx
+                for j in range(nth + 1):
+                    t = th(j)
+                    lines.append("%8d, %14.8E, %14.8E, %14.8E" % (noff + k * ncor + cn(i, j), x, r * math.sin(t), r * math.cos(t)))
         lines.append("*ELEMENT, TYPE=%s, ELSET=EALL" % eltype)
         eid = 0
-        for i in range(nx):
-            for j in range(nth):
-                eid += 1
-                lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
-                    eid, cn(i, j), cn(i + 1, j), cn(i + 1, j + 1), cn(i, j + 1),
-                    base + cn(i, j), base + cn(i + 1, j), base + cn(i + 1, j + 1), base + cn(i, j + 1)))
+        for k in range(layers):
+            for i in range(nx):
+                for j in range(nth):
+                    eid += 1
+                    lines.append("%8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d, %8d" % (
+                        eid, noff + k * ncor + cn(i, j), noff + k * ncor + cn(i + 1, j), noff + k * ncor + cn(i + 1, j + 1), noff + k * ncor + cn(i, j + 1),
+                        noff + (k + 1) * ncor + cn(i, j), noff + (k + 1) * ncor + cn(i + 1, j), noff + (k + 1) * ncor + cn(i + 1, j + 1), noff + (k + 1) * ncor + cn(i, j + 1)))
     else:
         raise ValueError(eltype)
 
@@ -131,15 +133,13 @@ def build(n, eltype, mode="full"):
         outnode = cn(nx, nth)
     nset("NOUT", [outnode])
     if eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
-        base = ncor + nx * (nth + 1) + (nx + 1) * nth
-        nset("NX0T", [base + cn(0, j) for j in range(nth + 1)])
-        nset("NXLT", [base + cn(nx, j) for j in range(nth + 1)])
+        noff = ncor + nx * (nth + 1) + (nx + 1) * nth
+        nset("NX0T", [noff + k * ncor + cn(0, j) for k in range(layers + 1) for j in range(nth + 1)])
+        nset("NXLT", [noff + k * ncor + cn(nx, j) for k in range(layers + 1) for j in range(nth + 1)])
         if mode == "quarter":
-            nset("NTH0T", [base + cn(i, 0) for i in range(nx + 1)])
-        outnode = base + outnode if mode == "quarter" else base + cn(nx // 2, nth)
-        # per C3D8R/UM7 l'uscita e' sul nodo top
+            nset("NTH0T", [noff + k * ncor + cn(i, 0) for k in range(layers + 1) for i in range(nx + 1)])
         if mode == "full":
-            outnode = base + cn(nx // 2, nth)
+            outnode = noff + layers * ncor + cn(nx // 2, nth)
     lines += ["*NSET, NSET=NOUT", "%d" % outnode,
               "*MATERIAL, NAME=EL", "*ELASTIC", "%14.8E, %14.8E" % (E, NU)]
     if eltype in ("US45", "UM4"):
@@ -156,25 +156,28 @@ def build(n, eltype, mode="full"):
     if mode == "quarter":
         bnd += ["NTH0, 2, 2"]
     if eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7"):
-        bnd += ["NX0T, 2, 3", "NXLT, 2, 3"]
+        bnd += ["NX0T, 2, 3", "NXLT, 2, 3"]  # diaframmi su tutti gli strati
         if mode == "quarter":
             bnd += ["NTH0T, 2, 2"]
     lines += ["*BOUNDARY"] + bnd + ["*STEP", "*STATIC", "*CLOAD"]
     dx = L / nx
     dth = (th1 - th0) / nth
     two_layer = eltype in ("C3D8", "C3D8R", "C3D8I", "UM6", "UM7")
+    nlay = layers + 1 if two_layer else 1
     loadnodes = [cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
     if two_layer:
-        base = ncor + nx * (nth + 1) + (nx + 1) * nth
-        loadnodes += [base + cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
+        noff = ncor + nx * (nth + 1) + (nx + 1) * nth
+        for k in range(1, layers + 1):
+            loadnodes += [noff + k * ncor + cn(i, j) for i in range(nx + 1) for j in range(nth + 1)]
     for nid in loadnodes:
         if nid <= ncor:
             i, j = divmod(nid - 1, nth + 1)
         else:
-            i, j = divmod(nid - 1 - base, nth + 1)
+            noff = ncor + nx * (nth + 1) + (nx + 1) * nth
+            i, j = divmod(nid - 1 - noff, nth + 1) if nid - 1 - noff < (layers + 1) * ncor else (0, 0)
         lx = dx / 2.0 if (i == 0 or i == nx) else dx
         arc = R * dth / 2.0 if (j == 0 or j == nth) else R * dth
-        f = -Q * lx * arc / (2.0 if two_layer else 1.0)
+        f = -Q * lx * arc / nlay
         lines.append("%8d, 3, %14.8E" % (nid, f))
     lines += ["*NODE PRINT, NSET=NOUT", "U", "*NODE FILE", "U", "*END STEP"]
     return "\n".join(lines) + "\n", outnode
@@ -186,9 +189,10 @@ if __name__ == "__main__":
     ap.add_argument("--eltype", default="S8R",
                     choices=["S8R", "S8", "S3", "S4R", "US45", "UM4", "C3D8", "C3D8R", "C3D8I", "UM6", "UM7"])
     ap.add_argument("--mode", default="full", choices=["full", "quarter"])
+    ap.add_argument("--layers", type=int, default=1)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    txt, outnode = build(a.n, a.eltype, a.mode)
+    txt, outnode = build(a.n, a.eltype, a.mode, a.layers)
     with open(a.out, "w") as f:
         f.write(txt)
     print("scritto %s (nodo uscita %d)" % (a.out, outnode))
