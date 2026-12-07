@@ -241,7 +241,7 @@
      &  plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(12,12),
      &  a,xi11,xi12,xi22,xk,xtors,e1(3),offset1,offset2,y1,y2,y3,z1,
-     &  z2,z3,
+     &  z2,z3,aly,alz,bey,bez,cwag,fnavg,xi,gv(12),gw(12),kg(12,12),
      &  sg(12,12),elcon(0:ncmat_,ntmat_,*),smg(12,12),dxl(3),detj
 !
       indexe=ipkon(nelem)
@@ -464,9 +464,11 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
          endif
       endif
 !     
-      if(buckling.eq.1) then
+      if((buckling.eq.1).and.((iperturb(1).eq.1).or.
+     &     (iperturb(2).eq.1))) then
          write(*,*) '*ERROR in e_c3d_u1: no buckling '
-         write(*,*) '       calculation for this type of element'
+         write(*,*) '       calculation with nonlinear geometry'
+         write(*,*) '       for this type of element'
          call exit(201)
       endif
 !     
@@ -649,6 +651,110 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
 !
          endif
 !     
+      endif
+!     
+!     linear buckling: the buckling matrix (negative stress
+!     stiffness, CalculiX convention) is assembled in sm (the
+!     mass matrix slot). In the buckling pass only sm may be
+!     filled: the stiffness matrix of this pass would be ADDED
+!     to the one of the preceding (buckling=0) pass by
+!     mafillsmmain, therefore s is reset to zero.
+!     
+      if(buckling.eq.1) then
+!     
+!     the buckling load stresses are taken from stx, which is
+!     filled by resultsmech_u1 during the linear static
+!     calculation performed inside arpackbu for the loads of
+!     the buckling step (vold is zero in the buckling pass).
+!     For a two-node beam the axial force is constant along the
+!     axis; stx(1,.,.) stores it at both integration points.
+!     
+         fnavg=0.5d0*(stx(1,1,nelem)+stx(1,2,nelem))
+!     
+!     local initial stress (geometric) stiffness:
+!     K_g = int N (g_v g_v^T + g_w g_w^T) dx
+!         + int N (I_p/A) g_phi g_phi^T dx
+!     with g_v = d v'/dq etc. the exact derivatives of the
+!     consistent transverse displacement fields (the same
+!     expressions as in resultsmech_u1), and the last term the
+!     Wagner contribution of the axial stress (sigma = N/A,
+!     r^2 = I_p/A) which is responsible for torsional buckling.
+!     Two-point Gauss integration along the axis.
+!     
+         aly=12.d0*e*xi11/(xk*um*a*dl*dl)
+         alz=12.d0*e*xi22/(xk*um*a*dl*dl)
+         bey=1.d0/(1.d0-aly)
+         bez=1.d0/(1.d0-alz)
+         cwag=fnavg*(xi11+xi22)/a
+!     
+         do i=1,12
+            do j=1,12
+               kg(i,j)=0.d0
+            enddo
+         enddo
+!     
+         do kk=1,2
+            if(kk.eq.1) then
+               xi=-0.5773502691896256d0
+            else
+               xi=0.5773502691896256d0
+            endif
+            do i=1,12
+               gv(i)=0.d0
+               gw(i)=0.d0
+            enddo
+            gv(2)=bey*(6.d0*xi*xi-6.d0*xi+aly)/dl
+            gv(6)=bey*(3.d0*xi*xi+(aly-4.d0)*xi+(1.d0-aly/2.d0))
+            gv(8)=bey*(-6.d0*xi*xi+6.d0*xi-aly)/dl
+            gv(12)=bey*(3.d0*xi*xi-(2.d0+aly)*xi+aly/2.d0)
+            gw(3)=bez*(6.d0*xi*xi-6.d0*xi+alz)/dl
+            gw(5)=-bez*(3.d0*xi*xi+(alz-4.d0)*xi+(1.d0-alz/2.d0))
+            gw(9)=bez*(-6.d0*xi*xi+6.d0*xi-alz)/dl
+            gw(11)=-bez*(3.d0*xi*xi-(2.d0+alz)*xi+alz/2.d0)
+            do i=1,12
+               do j=1,12
+                  kg(i,j)=kg(i,j)+0.5d0*dl*fnavg*
+     &                 (gv(i)*gv(j)+gw(i)*gw(j))
+               enddo
+            enddo
+!     
+!     Wagner term: phi' = (phi_2 - phi_1)/L
+!     
+            kg(4,4)=kg(4,4)+0.5d0*cwag/dl
+            kg(4,10)=kg(4,10)-0.5d0*cwag/dl
+            kg(10,10)=kg(10,10)+0.5d0*cwag/dl
+         enddo
+!     
+!     transformation to global coordinates and sign convention
+!     of the buckling matrix: sm = -T^T K_g T
+!     (only upper triangular part is stored)
+!     
+         do i=1,12
+            do j=1,12
+               sg(i,j)=0.d0
+               do k=1,12
+                  sg(i,j)=sg(i,j)+tmg(k,i)*kg(k,j)
+               enddo
+            enddo
+         enddo
+         do i=1,12
+            do j=i,12
+               sm(i,j)=0.d0
+               do k=1,12
+                  sm(i,j)=sm(i,j)-sg(i,k)*tmg(k,j)
+               enddo
+            enddo
+         enddo
+!     
+!     in the buckling pass the stiffness matrix must not be
+!     assembled (it would be added to the one of the preceding
+!     pass)
+!     
+         do i=1,60
+            do j=1,60
+               s(i,j)=0.d0
+            enddo
+         enddo
       endif
 !     
       return

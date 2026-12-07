@@ -4373,6 +4373,16 @@ eigenfrequency of the same I-section, confirming that the torsional
 stiffness is based on $I_T$ whereas the rotary inertia keeps $I_p$)
 are provided in the test suite.
 
+The U1 element also supports linear buckling calculations
+(\htmlref{*BUCKLE}{buckle}): the geometric (initial stress) stiffness
+is assembled from the axial force of the reference load state and
+consists of the flexural (von Karman) terms and the Wagner term
+$N I_p/A$ of the axial stress, which is what produces torsional
+buckling of columns. Warping (Vlasov) stiffness is not included;
+the analytic references, the section-property formulas and the
+numerical behavior of the buckling decks are collected in
+NOTES-U1-SECTIONS.md in the doc directory.
+
 \noindent
 In addition to \cite{Yunhua} the current implementation also 
 contains a mass matrix for dynamic analyses, which has been 
