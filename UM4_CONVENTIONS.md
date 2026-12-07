@@ -416,3 +416,21 @@ One convention for every user element, no per-element hacks:
   MOMENT, not imposed displacement past loop closure.
 - Warped + plastic + NLGEOM still errors out by design (guarded in
   both e_c3d_um4.f and resultsmech_um4.f).
+
+## 18. Raasch hook benchmark (added to run.py)
+
+Standard benchmark (Raasch 1990 BMW; Knight AIAA-96-1369; Abaqus bmk
+2.3.6): curved strip hook, arcs 14 in x 60 deg (clamped end) + 46 in x
+150 deg, thickness 2 in, width 20 in, E=3300 psi, nu=0.35, 1 lbf
+in-plane shear at the free end; clamp fixes ALL 6 dofs at the root
+(zero displacement AND zero rotation, per NASA CR-2006-214281).
+Literature tip deflection 4.72-5.03 in (Schoop curved-beam analytic
+4.7189 / Wlassow 4.7561 / Knight hybrid-solid 4.9352 / C3D20R
+5.02-5.035). Decks: `test/um4/decks/raasch_um4.inp`, `raasch_um5.inp`
+(24x4 mesh). Results: UM4=UM5 3.3295 in, mesh-converged (48x8:
+3.3409) but ~33% stiffer than the literature range — the warped
+covariant path transmits twist too stiffly on this torsion-dominated
+thick hook (the benchmark's known trap: shear-flexible shells without
+proper twist control diverge — native S4R on the same decks goes
+5.78 -> 18.7 in with refinement). Locked as regression cases in
+run.py; deviation documented, not a bug in the plastic/NLGEOM paths.

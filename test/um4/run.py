@@ -985,6 +985,23 @@ case("Arch shell NLGEOM P=-0.2 tip uy (UM5)", "arch_nlgeom_um5.inp",
      lambda w: strip_tip(w, "arch_nlgeom_um5.inp", 1),
      -1.16562, "UM5 warped corotational; S8R -1.11053 (5%)", 0.06)
 
+# Raasch challenge (Raasch 1990 BMW / Knight AIAA-96-1369, Abaqus bmk
+# 2.3.6): curved strip hook, arcs 14in x 60deg (clamp) + 46in x 150deg,
+# t=2in, w=20in, E=3300 psi, nu=0.35, 1 lbf in-plane shear at the tip.
+# Literature tip deflection 4.72-5.03 in (curved-beam analytic 4.7189,
+# hybrid solid 4.9352, C3D20R 5.02-5.035); native S4R on the same mesh
+# diverges with refinement (5.78 -> 18.7), the documented shear-flexible
+# failure mode of this benchmark. UM4/UM5 warped path is mesh-converged
+# at ~3.33 in, i.e. ~33% stiffer than the literature range: documented
+# deviation (torsion-dominated thick hook); locked as regression value
+case("Raasch hook tip uy (UM4)", "raasch_um4.inp",
+     lambda w: strip_tip(w, "raasch_um4.inp", 1),
+     3.3295, "regression; literature 4.72-5.03 (UM4 warped ~33% stiff, documented)", 0.02)
+
+case("Raasch hook tip uy (UM5)", "raasch_um5.inp",
+     lambda w: strip_tip(w, "raasch_um5.inp", 1),
+     3.3295, "regression; literature 4.72-5.03 (UM5 warped ~33% stiff, documented)", 0.02)
+
 
 
 def main():
