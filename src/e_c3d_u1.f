@@ -241,7 +241,8 @@
      &  plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(12,12),
      &  a,xi11,xi12,xi22,xk,xtors,e1(3),offset1,offset2,y1,y2,y3,z1,
-     &  z2,z3,aly,alz,bey,bez,cwag,fnavg,xi,gv(12),gw(12),kg(12,12),
+     &  z2,z3,cwag,fnavg,xi,gv(12),gw(12),kg(12,12),
+     &  x0(2,3),xd(2,3),vl6(6,2),kloc(12,12),dl0,
      &  sg(12,12),elcon(0:ncmat_,ntmat_,*),smg(12,12),dxl(3),detj
 !
       indexe=ipkon(nelem)
@@ -351,14 +352,10 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
         endif
       endif
 !
-!     displacements for 2nd order static and modal theory
+!     geometrically nonlinear calculations are handled by the
+!     corotational branch below (statics only; nonlinear
+!     dynamics is rejected further up)
 !
-      if(((iperturb(1).eq.1).or.(iperturb(2).eq.1)).and.
-     &          (stiffness.eq.1).and.(buckling.eq.0)) then
-         write(*,*) '*ERROR in e_c3d_u1: no second order'
-         write(*,*) '       calculation for this type of element'
-         call exit(201)
-      endif
 !
 !     check for Coriolis
 !
@@ -469,6 +466,14 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
          write(*,*) '*ERROR in e_c3d_u1: no buckling '
          write(*,*) '       calculation with nonlinear geometry'
          write(*,*) '       for this type of element'
+         call exit(201)
+      endif
+!
+      if((mass.eq.1).and.((iperturb(1).eq.1).or.
+     &     (iperturb(2).eq.1))) then
+         write(*,*) '*ERROR in e_c3d_u1: no geometrically '
+         write(*,*) '       nonlinear dynamic calculation for this type'
+         write(*,*) '       of element (yet)'
          call exit(201)
       endif
 !     
@@ -649,6 +654,31 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
                enddo
             enddo
 !
+         else
+!     
+!     geometrically nonlinear calculation: corotational
+!     consistent tangent of the U1 element (global coordinates;
+!     no tmg transformation, which would double-rotate it). The
+!     first iteration of the first increment is run with
+!     iperturb(1) = -1 and takes the linear (elastic tangent)
+!     path above.
+!     
+            do i=1,2
+               do j=1,3
+                  x0(i,j)=co(j,konl(i))
+                  xd(i,j)=x0(i,j)+vold(j,konl(i))
+               enddo
+               do j=1,6
+                  vl6(j,i)=vold(j,konl(i))
+               enddo
+            enddo
+            dl0=dsqrt((x0(2,1)-x0(1,1))**2+
+     &           (x0(2,2)-x0(1,2))**2+
+     &           (x0(2,3)-x0(1,3))**2)
+            call kloc_u1(a,xi11,xi22,xk,xtors,e,un,dl0,kloc)
+            call cora_tangent_u1(xd,x0,vl6,e2,a,xi11,xi22,xk,
+     &           xtors,e,un,dl0,kloc,s,60)
+!     
          endif
 !     
       endif
@@ -674,17 +704,16 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
 !     local initial stress (geometric) stiffness:
 !     K_g = int N (g_v g_v^T + g_w g_w^T) dx
 !         + int N (I_p/A) g_phi g_phi^T dx
-!     with g_v = d v'/dq etc. the exact derivatives of the
-!     consistent transverse displacement fields (the same
-!     expressions as in resultsmech_u1), and the last term the
-!     Wagner contribution of the axial stress (sigma = N/A,
-!     r^2 = I_p/A) which is responsible for torsional buckling.
-!     Two-point Gauss integration along the axis.
+!     with g_v, g_w the exact derivatives of the transverse
+!     SLOPE field used by the corotational geometric energy
+!     (the linear interpolation of the local section rotations,
+!     see cora_fgeo_u1: the slope of the consistent displacement
+!     field of the linear path is not physical and destroys the
+!     objectivity of the energy, sympy_check.py block C), and the
+!     last term the Wagner contribution of the axial stress
+!     (sigma = N/A, r^2 = I_p/A) responsible for torsional
+!     buckling. Two-point Gauss integration along the axis.
 !     
-         aly=12.d0*e*xi11/(xk*um*a*dl*dl)
-         alz=12.d0*e*xi22/(xk*um*a*dl*dl)
-         bey=1.d0/(1.d0-aly)
-         bez=1.d0/(1.d0-alz)
          cwag=fnavg*(xi11+xi22)/a
 !     
          do i=1,12
@@ -703,14 +732,10 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
                gv(i)=0.d0
                gw(i)=0.d0
             enddo
-            gv(2)=bey*(6.d0*xi*xi-6.d0*xi+aly)/dl
-            gv(6)=bey*(3.d0*xi*xi+(aly-4.d0)*xi+(1.d0-aly/2.d0))
-            gv(8)=bey*(-6.d0*xi*xi+6.d0*xi-aly)/dl
-            gv(12)=bey*(3.d0*xi*xi-(2.d0+aly)*xi+aly/2.d0)
-            gw(3)=bez*(6.d0*xi*xi-6.d0*xi+alz)/dl
-            gw(5)=-bez*(3.d0*xi*xi+(alz-4.d0)*xi+(1.d0-alz/2.d0))
-            gw(9)=bez*(-6.d0*xi*xi+6.d0*xi-alz)/dl
-            gw(11)=-bez*(3.d0*xi*xi-(2.d0+alz)*xi+alz/2.d0)
+            gv(6)=(1.d0-xi)/2.d0
+            gv(12)=(1.d0+xi)/2.d0
+            gw(5)=-(1.d0-xi)/2.d0
+            gw(11)=-(1.d0+xi)/2.d0
             do i=1,12
                do j=1,12
                   kg(i,j)=kg(i,j)+0.5d0*dl*fnavg*

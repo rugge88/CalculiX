@@ -123,13 +123,13 @@ references for the decks:
 
 Numerical behavior to expect in the decks:
 
-- the consistent `K_g` makes the FE buckling factors converge with
-  O(h^2) — from below for pinned-pinned columns, from above for
-  cantilevers; with 20 elements the deviation is a few percent
+- with the objective rotation-field `K_g` (section 6) the first
+  buckling factors are within fractions of a percent of the Euler
+  values already at 20 elements (e.g. `userbeam7`: 4.3202 vs
+  4.318 analytic)
 - the discrete spectrum contains extra modes dominated by the
-  rotation degrees of freedom (nodal translations zero, internal
-  transverse displacement of the interpolated field nonzero); they
-  are legitimate eigenpairs of the consistent formulation
+  rotation degrees of freedom (nodal translations zero); they are
+  legitimate eigenpairs of the chosen geometric stiffness
 - a free rigid-body rotation about the beam axis is a 0/0 direction
   of the eigenproblem (zero stiffness AND zero geometric stiffness)
   and must be removed by fixing dof 4 somewhere; otherwise ARPACK
@@ -138,3 +138,63 @@ Numerical behavior to expect in the decks:
   converge in `arpackbu` (all eigenvalues cluster at the shift);
   use plain solids (e.g. C3D8I, `userbeam8`) or the U1 element for
   cross-checks
+
+## 6. Geometrically nonlinear statics (NLGEOM): corotational U1
+
+`*STATIC,NLGEOM` uses an element-independent corotational
+formulation (Rankin/Brogan type, as in `cora2d.f` for shells),
+implemented in `src/cora1d.f` for the two-node U1 element:
+
+- **frame**: `e1` along the deformed chord; `e2` the projection of
+  the mean-rotated section 1-direction
+  `nbar = exp((th1+th2)/2 ^) n1` onto the plane orthogonal to the
+  chord; `e3 = e1 x e2`. The mean-rotation frame filters rigid body
+  rotations exactly (objectivity) while keeping the relative
+  torsion as a physical local rotation.
+- **local dofs**: `u_loc` from the projector `P = du_loc/du`
+  (analytic Jacobians, exact SO(3) chains; rigid motions give
+  `u_loc = 0`).
+- **internal force**: `f = P^T (K_loc u_loc + f_geo)` with `K_loc`
+  the (constant) Luo stiffness and `f_geo` the exact gradient of
+  the local von Kaerman energy
+  `U_geo = 1/2 Int E A [(eps + q/2)^2 - eps^2] dx
+  + 1/2 Int E I_p (eps + q/2) phi'^2 dx`,
+  `q = v'^2 + w'^2`.
+- **transverse slope field**: the LINEAR interpolation of the local
+  section rotations. The slope of the consistent displacement field
+  of the linear path is an auxiliary construction (its end slopes
+  are not physical: for a pure bending arc it gives `v'(0) = -3*th`
+  instead of `-th`); using it destroys the exact cancellation of
+  the chord foreshortening `-th^2/6 + 1/2<v'^2> = O(th^4)` and the
+  roll-up test closes at half the curvature. See
+  `test/sympy_u1_corotational.py`, block C.
+- **local geometric stiffness**: `cora_kgloc_u1`, the exact
+  Hessian of `U_geo` (no finite differences), verified symbolically
+  against the sympy Hessian (`sympy_u1_corotational.py`, block C2).
+- **tangent**: currently consistent by exact central differences of
+  `cora_fint_u1` (the local geometric part is analytic).
+
+The same objective slope field is used by the `*BUCKLE` geometric
+stiffness (`e_c3d_u1.f`), so the linearized and the fully nonlinear
+geometric terms are consistent.
+
+### Verification
+
+`test/sympy_u1_corotational.py` (needs `sympy`) verifies
+symbolically:
+
+- A)  the analytic position Jacobians of the frame axes,
+- A2) the analytic theta Jacobians of the frame (mean rotation),
+- B)  the SO(3) chains behind the exact rotation blocks
+  (`ni = J_l(om)^-1 J_l(th)`, `ai = J_r(om)^-1`),
+- C)  objectivity of the transverse slope field choice (exact
+  `O(th^2)` cancellation for the circular arc; the consistent
+  displacement slope fails it),
+- C2) that the implemented `f_geo` is the exact gradient and the
+  implemented `K_g` the exact Hessian of `U_geo`.
+
+`test/userbeam10.inp` (roll-up) validates the full chain in the
+solver: cantilever, 20 elements, end moment `M = 2*pi*E*I11/L`;
+the beam rolls up into a closed circle, the tip returns to the
+clamp (displacements ~ 0) with tip rotation `2*pi` (analytic),
+reproduced by the committed reference `userbeam10.dat.ref`.

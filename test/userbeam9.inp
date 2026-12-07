@@ -29,21 +29,20 @@
 **       ALL torsional modes buckle at the same load; the FE
 **       eigenvalue is exact for this term)
 **     bending  P_b = pi^2*E*I11/L^2   = 48637 N -> lambda = 0.48637
-**   The consistent geometric stiffness makes the bending FE value
-**   converge from below (about 0.440 with 10 elements).
+**   The rotation-field geometric stiffness (see
+**   NOTES-U1-SECTIONS.md section 6) puts the bending FE value
+**   within about 1 percent of lambda = 0.48637 with 10 elements.
 **   Element length restriction: the consistent shape functions
 **   require 12*E*I/(k*G*A*h^2) < 1; with h = 100 mm the parameter
 **   is 0.366.
 **   The discrete spectrum also contains modes dominated by the
-**   rotation degrees of freedom (nodal translations zero,
-**   internal transverse displacement of the interpolated field
-**   nonzero); these are legitimate eigenpairs of the consistent
-**   geometric stiffness (e.g. 1.3953 for this mesh). Because ALL
-**   torsional modes are degenerate without warping stiffness,
-**   only two eigenvalues are requested: the extraction returns
-**   the torsional factor 0.9178423 (exact: G*I_T*A/I_p with the
-**   rounded deck properties) first, followed by a rotation
-**   pattern at 1.3953.
+**   rotation degrees of freedom (nodal translations zero);
+**   these are legitimate eigenpairs of the chosen geometric
+**   stiffness. Because ALL torsional modes are degenerate without
+**   warping stiffness, only two eigenvalues are requested: the
+**   extraction returns the (degenerate) torsional factor
+**   0.9178423 twice (exact: G*I_T*A/I_p with the rounded deck
+**   properties).
 **
 *NODE, NSET=Nall
 1,0.,0.,0.

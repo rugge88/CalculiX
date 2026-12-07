@@ -4383,6 +4383,22 @@ the analytic references, the section-property formulas and the
 numerical behavior of the buckling decks are collected in
 NOTES-U1-SECTIONS.md in the doc directory.
 
+The U1 element also supports geometrically nonlinear static
+calculations (\htmlref{*STATIC}{static}, NLGEOM): an element
+independent corotational formulation (as used for the shell user
+elements, cf. cora2d.f) is applied. The element frame follows the
+deformed chord and the mean of the nodal rotations (objectivity),
+the local displacements are obtained from an analytic projector,
+and the internal force is the exact gradient of the local elastic
+and von Karman energies, which includes the full geometric
+stiffness (softening under compression, limit points, post
+buckling). The local geometric stiffness is the exact analytic
+Hessian of the energy (no finite differences); the algebra of the
+projector and of the energy is verified symbolically by
+test/sympy\_u1\_corotational.py, and the roll-up deck userbeam10.inp
+(end moment $2\pi EI/L$ closing the beam into a full circle)
+validates the whole chain against the analytic solution.
+
 \noindent
 In addition to \cite{Yunhua} the current implementation also 
 contains a mass matrix for dynamic analyses, which has been 

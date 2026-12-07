@@ -20,10 +20,11 @@
 **   Reference (analytic, Euler, L = 2000, P_ref = 1000 N):
 **     weak plane   P_cr = pi^2*E*I11/(4*L^2) = 4318 N -> lambda = 4.318
 **     strong plane P_cr = pi^2*E*I22/(4*L^2) = 26987 N -> lambda = 26.987
-**   The Timoshenko shear correction is negligible here. The
-**   consistent geometric stiffness makes the FE eigenvalues
-**   converge from above with O(h^2); with 20 elements the first
-**   two FE eigenvalues are expected near 4.5 and 28.3.
+**   The Timoshenko shear correction is negligible here. With the
+**   objective (rotation-field) geometric stiffness (see
+**   NOTES-U1-SECTIONS.md section 6) the first two FE eigenvalues
+**   with 20 elements are 4.3202 and 27.0011 (the first is within
+**   0.1 percent of the analytic value).
 **
 *NODE, NSET=Nall
 1,0.,0.,0.

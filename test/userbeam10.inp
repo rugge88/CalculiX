@@ -1,0 +1,75 @@
+**
+**   Structure: cantilever under an end moment (roll-up).
+**   Test objective: NLGEOM (*STATIC,NLGEOM) corotational
+**                   formulation of the U1 element: large
+**                   rotations (a full 2*pi) under a constant
+**                   bending moment.
+**   Section 20 x 50 (as userbeam7), L = 1000, 20 elements.
+**   End moment M = 2*pi*E*I11/L (weak plane, bending in y):
+**   the beam rolls up into a CLOSED circle: the tip returns
+**   to the clamp, i.e. tip displacements ~ (0, 0) and the tip
+**   rotation is 2*pi = 6.2832.
+**
+*NODE, NSET=Nall
+1,0.0,0.,0.
+2,50.0,0.,0.
+3,100.0,0.,0.
+4,150.0,0.,0.
+5,200.0,0.,0.
+6,250.0,0.,0.
+7,300.0,0.,0.
+8,350.0,0.,0.
+9,400.0,0.,0.
+10,450.0,0.,0.
+11,500.0,0.,0.
+12,550.0,0.,0.
+13,600.0,0.,0.
+14,650.0,0.,0.
+15,700.0,0.,0.
+16,750.0,0.,0.
+17,800.0,0.,0.
+18,850.0,0.,0.
+19,900.0,0.,0.
+20,950.0,0.,0.
+21,1000.0,0.,0.
+*ELEMENT, TYPE=U1, ELSET=Eall
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+9,9,10
+10,10,11
+11,11,12
+12,12,13
+13,13,14
+14,14,15
+15,15,16
+16,16,17
+17,17,18
+18,18,19
+19,19,20
+20,20,21
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,6
+*MATERIAL,NAME=EL
+*ELASTIC
+210000.,.3
+*BEAM SECTION,ELSET=Eall,MATERIAL=EL,SECTION=GENERAL,TORSION=99600.
+1000.,33333.3,0.,208333.3,0.8497
+0.,1.,0.
+*STEP,NLGEOM
+*STATIC
+0.25,1.0,1.e-8,0.5
+*CONTROLS,PARAMETERS=TIME INCREMENTATION
+100,100,50,100,100,20,,10,
+0.25,0.5,0.75,,,,1.5,
+*CLOAD
+21,6,43982297.150257
+*NODE PRINT,NSET=Nall
+U
+*END STEP
