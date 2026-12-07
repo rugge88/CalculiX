@@ -6,7 +6,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
 endobj
 3 0 obj
-<< /Length 15511 >>
+<< /Length 17235 >>
 stream
 BT
 /F2 16 Tf
@@ -74,6 +74,16 @@ BT
 0 -13 Td
 (  literature range 4.72-5.03 in \(UM4/UM5 warped ~33% stiff - documented\)) Tj
 0 -13 Td
+(Classic elastoplastic benches \(J2 sy=100->200\): SS circular plate 0.8 P_L center) Tj
+0 -13 Td
+(  uz S8R 2.08532, UM4 2.22512 \(+6.7%\), UM5 2.19240 \(+5.1%\) [analytic q_L=6M_p/a^2];) Tj
+0 -13 Td
+(  clamped plate 0.65 P_L: S8R 3.06863, UM4 2.72319 \(-11%\), UM5 2.63298 \(-14%\)) Tj
+0 -13 Td
+(  [q_L=11.257M_p/a^2]; Raasch hook plastic P=10 sy=45: C3D8I 32.93282,) Tj
+0 -13 Td
+(  UM4 33.66499, UM5 33.64282 \(+2.2% vs C3D8I\)) Tj
+0 -13 Td
 () Tj
 0 -13 Td
 (== Plasticity benchmarks ==) Tj
@@ -116,7 +126,7 @@ BT
 0 -13 Td
 (== run.py summary ==) Tj
 0 -13 Td
-(79/79 cases PASS \(CCX=/workspace/github__rugge88__calculix/build/CalculiX\)) Tj
+(88/88 cases PASS \(CCX=/workspace/github__rugge88__calculix/build/CalculiX\)) Tj
 0 -13 Td
 () Tj
 0 -13 Td
@@ -278,6 +288,24 @@ BT
 0 -13 Td
 (Raasch hook tip uy \(UM5\)                             3.3295         3.3295 regression; literature 4.72-5.03 \(UM5 warped ~33% stiff, documented\) PASS) Tj
 0 -13 Td
+(Plate SS plastic 0.8 P_L center uz \(S8R\)             2.0853         2.0853 native S8R; analytic P_L=1.1781 \(q_L=6M_p/a^2\) PASS) Tj
+0 -13 Td
+(Plate SS plastic 0.8 P_L center uz \(UM4\)             2.2251         2.2251 UM4 vs S8R 2.08532 \(+6.7%\)           PASS) Tj
+0 -13 Td
+(Plate SS plastic 0.8 P_L center uz \(UM5\)             2.1924         2.1924 UM5 vs S8R 2.08532 \(+5.1%\)           PASS) Tj
+0 -13 Td
+(Plate clamped plastic 0.65 P_L center uz \(S8R\)         3.0686         3.0686 native S8R; analytic P_L=2.2103 \(q_L=11.257M_p/a^2\) PASS) Tj
+0 -13 Td
+(Plate clamped plastic 0.65 P_L center uz \(UM4\)         2.7232         2.7232 UM4 vs S8R 3.06863 \(-11%; S8R over-soft in clamped bending\) PASS) Tj
+0 -13 Td
+(Plate clamped plastic 0.65 P_L center uz \(UM5\)          2.633          2.633 UM5 vs S8R 3.06863 \(-14%\)            PASS) Tj
+0 -13 Td
+(Raasch plastic P=10 sy=45 tip uy \(C3D8I\)             32.933         32.933 native C3D8I elastoplastic on same deck PASS) Tj
+0 -13 Td
+(Raasch plastic P=10 sy=45 tip uy \(UM4\)               33.665         33.665 UM4 warped plastic; C3D8I 32.93282 \(+2.2%\) PASS) Tj
+0 -13 Td
+(Raasch plastic P=10 sy=45 tip uy \(UM5\)               33.643         33.643 UM5 warped plastic; C3D8I 32.93282 \(+2.2%\) PASS) Tj
+0 -13 Td
 ET
 endstream
 endobj
@@ -296,11 +324,11 @@ xref
 0000000009 00000 n 
 0000000079 00000 n 
 0000000154 00000 n 
-0000015718 00000 n 
-0000015854 00000 n 
-0000015911 00000 n 
+0000017442 00000 n 
+0000017578 00000 n 
+0000017635 00000 n 
 trailer
 << /Size 7 /Root 6 0 R >>
 startxref
-15960
+17684
 %%EOF

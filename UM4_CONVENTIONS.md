@@ -429,6 +429,23 @@ One convention for every user element, no per-element hacks:
   on the warped geometry (documented v1 design limit, same class as
   the flat uz ~ -1.17 L stall).
 
+## 17b. Classic elastoplastic plate/hook benchmarks (added to run.py)
+
+- Circular plate a=1, t=0.05, E=1000, nu=0.3, J2 sy=100->200 @ ep=0.1,
+  uniform load as lumped nodal *CLOAD (*DLOAD does not reach user
+  elements). Analytic limit loads (von Mises, small deflection):
+  SS q_L=6 M_p/a^2 (P_L=1.1781), clamped q_L=11.257 M_p/a^2
+  (P_L=2.2103). At 0.80 P_L (SS): center uz S8R 2.08532, UM4 2.22512
+  (+6.7%), UM5 2.19240 (+5.1%). At 0.65 P_L (clamped): S8R 3.06863,
+  UM4 2.72319 (-11%), UM5 2.63298 (-14%) - S8R is over-soft in clamped
+  bending (documented element difference). Decks plate_ss_*/plate_cl_*.
+- Raasch hook elastoplastic (warped plastic path): same hook deck,
+  *PLASTIC sy=45->135 @ ep=0.1, tip shear 10 lbf (1 lbf gives only
+  ~5 psi, below yield). Tip uy: C3D8I 32.93282, UM4 33.66499,
+  UM5 33.64282 (+2.2% vs C3D8I). Deeper plasticity (sy=30) gives
+  UM4 40.57 vs C3D8I 33.17 (+22%, deep-flow regime); sy=20 stalls
+  (v1 design limit). Decks raaschpl_*.
+
 ## 18. Raasch hook benchmark (added to run.py)
 
 Standard benchmark (Raasch 1990 BMW; Knight AIAA-96-1369; Abaqus bmk
