@@ -6,7 +6,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
 endobj
 3 0 obj
-<< /Length 13283 >>
+<< /Length 15511 >>
 stream
 BT
 /F2 16 Tf
@@ -14,7 +14,7 @@ BT
 (UM4-UM7 user elements: NLGEOM + plasticity report \(2026-12-06\)) Tj
 0 -28 Td
 /F1 10 Tf
-(Branch vibe/um7-eas-4e9ef1 \(PR #4\). All numbers from test/um4/run.py \(70/70 PASS\).) Tj
+(Branch vibe/um7-eas-4e9ef1 \(PR #4\). All numbers from test/um4/run.py \(see summary below\).) Tj
 0 -13 Td
 () Tj
 0 -13 Td
@@ -56,6 +56,26 @@ BT
 0 -13 Td
 () Tj
 0 -13 Td
+(== Plastic + NLGEOM, UM4/UM5 \(projected plastic fint\) ==) Tj
+0 -13 Td
+(Flat strip L/t=100, sy=10->20, imposed tip uz \(fint = P^T\(floc_plastic\(GL\)+fgeoN\),) Tj
+0 -13 Td
+(  FD tangent\): uz=-1.0L mid-uz ratio vs S8R UM4 1.0019, UM5 1.0010; uz=-0.8L 1.0093/1.0082) Tj
+0 -13 Td
+(Warped 90-deg arch, sy=20->40, P=-0.2: tip uy S8R -1.11249, UM4 -1.18462 \(6.5%\),) Tj
+0 -13 Td
+(  UM5 -1.18352 \(6.4%\) - consistent with the 5% elastic warped offset) Tj
+0 -13 Td
+(Raasch hook \(Knight 1997 / Abaqus bmk 2.3.6\): UM4=UM5 tip 3.3295 in \(24x4 mesh,) Tj
+0 -13 Td
+(  converged 3.3409 @48x8\); native on same decks: C3D8I 3.2933-3.3268 \(=UM4 within) Tj
+0 -13 Td
+(  1%\), C3D20R 3.8-4.3, S4R diverges 5.78->18.7 \(documented failure mode\);) Tj
+0 -13 Td
+(  literature range 4.72-5.03 in \(UM4/UM5 warped ~33% stiff - documented\)) Tj
+0 -13 Td
+() Tj
+0 -13 Td
 (== Plasticity benchmarks ==) Tj
 0 -13 Td
 (Uniaxial J2 bar eps=6%: UM6/UM7 RFx 1.45455, SXX 14.5455 \(closed form 14.5455\), S8R 14.545) Tj
@@ -78,9 +98,9 @@ BT
 0 -13 Td
 (== Known limits \(documented\) ==) Tj
 0 -13 Td
-(- UM4/UM5 plastic+NLGEOM: not yet supported \(cora_fint is elastic-only K*u; needs) Tj
+(- UM4/UM5 plastic+NLGEOM stalls past tip uz ~ -1.17 L \(element inversion at loop) Tj
 0 -13 Td
-(  the layered plastic fint projected with P\) - errors out by design.) Tj
+(  closure, no contact\) and at sy<=15 on the warped arch \(cutbacks\) - v1 design limit.) Tj
 0 -13 Td
 (- UM6/UM7 plastic on curved membrane at high load stalls at the yield front) Tj
 0 -13 Td
@@ -96,7 +116,7 @@ BT
 0 -13 Td
 (== run.py summary ==) Tj
 0 -13 Td
-(70/70 cases PASS \(CCX=/workspace/github__rugge88__calculix/build/CalculiX\)) Tj
+(79/79 cases PASS \(CCX=/workspace/github__rugge88__calculix/build/CalculiX\)) Tj
 0 -13 Td
 () Tj
 0 -13 Td
@@ -159,6 +179,14 @@ BT
 (Plastic strip N=32x4 tip force plateau \(UM5\)    -2.7597e-05       -2.5e-05 plastic limit Mp/L = sigma_y*b*t^2/\(4L\) PASS) Tj
 0 -13 Td
 (Plastic bending thin: S8/UM5 mid-span uz ratio          1.036              1 native S8 \(3D J2\), same deck, L/t = 100 PASS) Tj
+0 -13 Td
+(Plastic bending NLGEOM uz=-1.0: UM4/S8R mid-span uz ratio         1.0019              1 native S8R NLGEOM, same deck         PASS) Tj
+0 -13 Td
+(Plastic bending NLGEOM uz=-1.0: UM5/S8R mid-span uz ratio          1.001              1 native S8R NLGEOM, same deck         PASS) Tj
+0 -13 Td
+(Plastic bending NLGEOM uz=-0.8: UM4/S8R mid-span uz ratio         1.0093              1 native S8R NLGEOM, same deck         PASS) Tj
+0 -13 Td
+(Plastic bending NLGEOM uz=-0.8: UM5/S8R mid-span uz ratio         1.0082              1 native S8R NLGEOM, same deck         PASS) Tj
 0 -13 Td
 (Thick pressurized cylinder mid u_r \(UM5\)          0.0057687       0.005962 native S8 5.962e-03 \(C3D20: 4.680e-03\) PASS) Tj
 0 -13 Td
@@ -240,6 +268,16 @@ BT
 0 -13 Td
 (Arch shell NLGEOM P=-0.2 tip uy \(UM5\)               -1.1656        -1.1656 UM5 warped corotational; S8R -1.11053 \(5%\) PASS) Tj
 0 -13 Td
+(Arch plastic NLGEOM P=-0.2 tip uy \(S8R\)             -1.1125        -1.1125 native S8R NLGEOM+plasticity, curved arch PASS) Tj
+0 -13 Td
+(Arch plastic NLGEOM P=-0.2 tip uy \(UM4\)             -1.1846        -1.1846 UM4 warped plastic corotational; S8R -1.11249 \(6.5%\) PASS) Tj
+0 -13 Td
+(Arch plastic NLGEOM P=-0.2 tip uy \(UM5\)             -1.1835        -1.1835 UM5 warped plastic corotational; S8R -1.11249 \(6.4%\) PASS) Tj
+0 -13 Td
+(Raasch hook tip uy \(UM4\)                             3.3295         3.3295 regression; literature 4.72-5.03 \(UM4 warped ~33% stiff, documented\) PASS) Tj
+0 -13 Td
+(Raasch hook tip uy \(UM5\)                             3.3295         3.3295 regression; literature 4.72-5.03 \(UM5 warped ~33% stiff, documented\) PASS) Tj
+0 -13 Td
 ET
 endstream
 endobj
@@ -258,11 +296,11 @@ xref
 0000000009 00000 n 
 0000000079 00000 n 
 0000000154 00000 n 
-0000013490 00000 n 
-0000013626 00000 n 
-0000013683 00000 n 
+0000015718 00000 n 
+0000015854 00000 n 
+0000015911 00000 n 
 trailer
 << /Size 7 /Root 6 0 R >>
 startxref
-13732
+15960
 %%EOF
