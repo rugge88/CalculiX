@@ -240,7 +240,8 @@
      &  stiff(21),thicke(mi(3),*),doubleglob(*),dl,e2(3),e3(3),
      &  plicon(0:2*npmat_,ntmat_,*),plkcon(0:2*npmat_,ntmat_,*),
      &  xstiff(27,mi(1),*),plconloc(802),dtime,ttime,time,tmg(12,12),
-     &  a,xi11,xi12,xi22,xk,e1(3),offset1,offset2,y1,y2,y3,z1,z2,z3,
+     &  a,xi11,xi12,xi22,xk,xtors,e1(3),offset1,offset2,y1,y2,y3,z1,
+     &  z2,z3,
      &  sg(12,12),elcon(0:ncmat_,ntmat_,*),smg(12,12),dxl(3),detj
 !
       indexe=ipkon(nelem)
@@ -275,6 +276,10 @@
       e2(3)=prop(index+8)
       offset1=prop(index+9)
       offset2=prop(index+10)
+      xtors=prop(index+11)
+      if(xtors.le.0.d0) then
+         xtors=xi11+xi22
+      endif
 !
       nope=2
       ndof=6
@@ -506,7 +511,7 @@ c      write(*,*) 'u1 trans3 ',e3(1),e3(2),e3(3)
             s(3,5)=-6.d0*z1/z2
             s(3,9)=-s(3,3)
             s(3,11)=s(3,5)
-            s(4,4)=um*(xi11+xi22)/dl
+            s(4,4)=um*xtors/dl
             s(4,10)=-s(4,4)
             s(5,5)=z3/(dl*z2)
             s(5,9)=6.d0*z1/z2

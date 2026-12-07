@@ -1,0 +1,43 @@
+**
+**   Structure: two cantilever beams, torsional loading.
+**   Test objective: user beam element U1
+**                   element 1: explicit torsion constant (TORSION=)
+**                   element 2: default torsional stiffness
+**                              (polar moment of inertia)
+**
+*NODE, NSET=Nall
+1,0.,0.,0.
+2,10.,0.,0.
+3,0.,1.,0.
+4,10.,1.,0.
+*ELEMENT, TYPE=U1, ELSET=EA
+     1,      1,      2,
+*ELEMENT, TYPE=U1, ELSET=EB
+     2,      3,      4,
+*ELSET,ELSET=Eall
+EA,EB
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,6
+3,1,6
+*MATERIAL,NAME=EL
+*ELASTIC
+1.e7,.3
+*BEAM SECTION,ELSET=EA,MATERIAL=EL,SECTION=GENERAL,TORSION=1.E-4
+0.0625,3.2552e-4,0.,3.2552e-4,0.8333
+0.,0.,1.
+*BEAM SECTION,ELSET=EB,MATERIAL=EL,SECTION=GENERAL
+0.0625,3.2552e-4,0.,3.2552e-4,0.8333
+0.,0.,1.
+*STEP
+*STATIC
+*CLOAD
+2,4,100.
+4,4,100.
+*NODE PRINT,NSET=Nall
+U
+*EL PRINT,ELSET=Eall
+S
+*END STEP
+
+

@@ -46,3 +46,7 @@ jobs:
       - name: "US45 dual-mode suite (TOTAL + UL decks vs .dat.ref)"
         run: |
           test/run_us45nl_tests.sh "$GITHUB_WORKSPACE/build/CalculiX"
+
+      - name: "U1 user-beam suite (userbeam*.inp vs .dat.ref)"
+        run: |
+          test/run_userbeam_tests.sh "$GITHUB_WORKSPACE/build/CalculiX"

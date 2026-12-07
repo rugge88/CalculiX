@@ -236,7 +236,8 @@
      &     xstiff(27,mi(1),*),xstate(nstate_,mi(1),*),plconloc(802),
      &     xstateini(nstate_,mi(1),*),tm(3,3),a,reltime,ttime,
      &     thicke(mi(3),*),emeini(6,mi(1),*),aly,alz,bey,bez,xi(2),
-     &     vlp(6,2),xi11,xi12,xi22,xk,offset1,offset2,e1(3),e2(3),e3(3),
+     &     vlp(6,2),xi11,xi12,xi22,xk,xtors,offset1,offset2,e1(3),e2(3),
+     &     e3(3),
      &     t0g(2,*),t1g(2,*)
 !     
       kal=reshape((/1,1,2,2,3,3,1,2,1,3,2,3/),(/2,6/))
@@ -285,6 +286,10 @@ c      write(*,*) 'u1 element ',i
       e2(3)=prop(index+8)
       offset1=prop(index+9)
       offset2=prop(index+10)
+      xtors=prop(index+11)
+      if(xtors.le.0.d0) then
+         xtors=xi11+xi22
+      endif
 !     
       if(dabs(xi12).gt.0.d0) then
         write(*,*) '*ERROR in resultsmech_u1: no nonzero cross moment'
@@ -504,7 +509,7 @@ c      write(*,*) 'u1 element ',i
         stre(3)=e*xi22*emec(3)
         stre(4)=xk*um*a*emec(4)
         stre(5)=xk*um*a*emec(5)
-        stre(6)=xk*um*(xi11+xi22)*emec(6)
+        stre(6)=um*xtors*emec(6)
 !     
 !     rotating the strain into the global system
 !     
