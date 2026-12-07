@@ -236,8 +236,10 @@
      &     xstiff(27,mi(1),*),xstate(nstate_,mi(1),*),plconloc(802),
      &     xstateini(nstate_,mi(1),*),tm(3,3),a,reltime,ttime,
      &     thicke(mi(3),*),emeini(6,mi(1),*),aly,alz,bey,bez,xi(2),
-     &     vlp(6,2),xi11,xi12,xi22,xk,offset1,offset2,e1(3),e2(3),e3(3),
-     &     t0g(2,*),t1g(2,*)
+     &     vlp(6,2),xi11,xi12,xi22,xk,xtors,offset1,offset2,e1(3),e2(3),
+     &     e3(3),
+     &     t0g(2,*),t1g(2,*),x0(2,3),xd(2,3),vl6(6,2),uloc(12),
+     &     proj(12,12),kloc(12,12),dl0,fint(12)
 !     
       kal=reshape((/1,1,2,2,3,3,1,2,1,3,2,3/),(/2,6/))
 !     
@@ -285,6 +287,10 @@ c      write(*,*) 'u1 element ',i
       e2(3)=prop(index+8)
       offset1=prop(index+9)
       offset2=prop(index+10)
+      xtors=prop(index+11)
+      if(xtors.le.0.d0) then
+         xtors=xi11+xi22
+      endif
 !     
       if(dabs(xi12).gt.0.d0) then
         write(*,*) '*ERROR in resultsmech_u1: no nonzero cross moment'
@@ -409,6 +415,31 @@ c      write(*,*) 'u1 element ',i
 !     
 !     values 1..6 of vl are u,v,w,phi,psi,theta from Luo
 !     
+      if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!     geometrically nonlinear calculation: corotational local
+!     displacements (the corotational frame filters the rigid
+!     body motion; the local quantities are the small local
+!     strains measured at the reference chord length)
+         do i=1,2
+            do j=1,3
+               x0(i,j)=co(j,konl(i))
+               xd(i,j)=x0(i,j)+v(j,konl(i))
+            enddo
+            do j=1,6
+               vl6(j,i)=v(j,konl(i))
+            enddo
+         enddo
+         dl0=dsqrt((x0(2,1)-x0(1,1))**2+
+     &        (x0(2,2)-x0(1,2))**2+
+     &        (x0(2,3)-x0(1,3))**2)
+         dl=dl0
+         call cora_projan_u1(xd,x0,vl6,e2,uloc,proj)
+         do k=1,2
+            do j=1,6
+               vl(j,k)=uloc(6*(k-1)+j)
+            enddo
+         enddo
+      else
       do k=1,nope
         node=kon(indexe+k)
         do j=1,3
@@ -420,6 +451,7 @@ c      write(*,*) 'u1 element ',i
      &         +tm(j,3)*v(6,node)
         enddo
       enddo
+      endif
 !     
       xi(1)=0.d0
       xi(2)=1.d0
@@ -504,7 +536,7 @@ c      write(*,*) 'u1 element ',i
         stre(3)=e*xi22*emec(3)
         stre(4)=xk*um*a*emec(4)
         stre(5)=xk*um*a*emec(5)
-        stre(6)=xk*um*(xi11+xi22)*emec(6)
+        stre(6)=um*xtors*emec(6)
 !     
 !     rotating the strain into the global system
 !     
@@ -611,21 +643,33 @@ c        enddo
 !     calculation of the global nodal forces
 !     
         if(calcul_fn.eq.1)then
-          node=kon(indexe+jj)
-          do j=1,3
-            fn(j,node)=fn(j,node)+tm(1,j)*stre(1)
+          if((iperturb(1).eq.1).or.(iperturb(2).eq.1)) then
+!     geometrically nonlinear calculation: the conservative
+!     corotational internal force replaces the stress based
+!     nodal force (it must be the exact gradient of the energy
+!     for Newton to converge)
+            if(jj.eq.1) then
+               call kloc_u1(a,xi11,xi22,xk,xtors,e,un,dl0,kloc)
+               call cora_fint_u1(xd,x0,vl6,e2,a,xi11,xi22,xk,
+     &              xtors,e,un,dl0,kloc,fint)
+               do k=1,2
+                  node=kon(indexe+k)
+                  do j=1,6
+                     fn(j,node)=fn(j,node)+fint(6*(k-1)+j)
+                  enddo
+               enddo
+            endif
+          else
+            node=kon(indexe+jj)
+            do j=1,3
+              fn(j,node)=fn(j,node)+tm(1,j)*stre(1)
      &           +tm(2,j)*stre(4)
      &           +tm(3,j)*stre(5)
-            fn(j+3,node)=fn(j+3,node)+tm(1,j)*stre(6)
+              fn(j+3,node)=fn(j+3,node)+tm(1,j)*stre(6)
      &           +tm(2,j)*stre(2)
      &           +tm(3,j)*stre(3)
-c            fn(j,node)=fn(j,node)+tm(1,j)*stre(1)
-c     &           +tm(2,j)*stre(2)
-c     &           +tm(3,j)*stre(3)
-c            fn(j+3,node)=fn(j+3,node)+tm(1,j)*stre(4)
-c     &           +tm(2,j)*stre(5)
-c     &           +tm(3,j)*stre(6)
-          enddo
+            enddo
+          endif
         endif
       enddo
 !     

@@ -1,0 +1,89 @@
+**
+**   Structure: pinned-pinned column, cruciform section.
+**   Test objective: linear buckling of U1, TORSIONAL mode.
+**                   Validates the Wagner term of the geometric
+**                   stiffness (N*I_p/A), which is the only
+**                   mechanism that can produce torsional buckling
+**                   of a column.
+**
+**   Cruciform section: 4 arms 25 x 2, local axes through the
+**   centroid along the arms (any centroidal axis is principal
+**   for this doubly symmetric section), units N, mm:
+**     A    = 4*25*2                  = 200 mm^2
+**     I11=I22 = 2*(t*b^3/12 + b*t*(t/2+b/2)^2) + 2*(b*t^3/12)
+**                                          = 23466.7 mm^4
+**     I_T  = (1/3)*sum(b*t^3)        = 266.67 mm^4 (St. Venant,
+**            thin-walled open section)
+**     I_p  = I11 + I22               = 46933.3 mm^4
+**     C_w  = 0 (exact for a cruciform section: the classical
+**            no-warping torsional buckling formula is exact here)
+**     k    = 1.0 (thin-walled open section)
+**   The twist is zero at both ends (dof 4 fixed there), which
+**   matches the analytic sine modes and removes the rigid-body
+**   rotation about the axis (a 0/0 direction of the eigenvalue
+**   problem).
+**
+**   Reference (analytic, L = 1000, P_ref = 1e5 N):
+**     torsional P_t = G*I_T*A/I_p     = 91783 N -> lambda = 0.91783
+**       (independent of the wave number: without warping stiffness
+**       ALL torsional modes buckle at the same load; the FE
+**       eigenvalue is exact for this term)
+**     bending  P_b = pi^2*E*I11/L^2   = 48637 N -> lambda = 0.48637
+**   The rotation-field geometric stiffness (see
+**   NOTES-U1-SECTIONS.md section 6) puts the bending FE value
+**   within about 1 percent of lambda = 0.48637 with 10 elements.
+**   Element length restriction: the consistent shape functions
+**   require 12*E*I/(k*G*A*h^2) < 1; with h = 100 mm the parameter
+**   is 0.366.
+**   The discrete spectrum also contains modes dominated by the
+**   rotation degrees of freedom (nodal translations zero);
+**   these are legitimate eigenpairs of the chosen geometric
+**   stiffness. Because ALL torsional modes are degenerate without
+**   warping stiffness, only two eigenvalues are requested: the
+**   extraction returns the (degenerate) torsional factor
+**   0.9178423 twice (exact: G*I_T*A/I_p with the rounded deck
+**   properties).
+**
+*NODE, NSET=Nall
+1,0.,0.,0.
+2,100.,0.,0.
+3,200.,0.,0.
+4,300.,0.,0.
+5,400.,0.,0.
+6,500.,0.,0.
+7,600.,0.,0.
+8,700.,0.,0.
+9,800.,0.,0.
+10,900.,0.,0.
+11,1000.,0.,0.
+*ELEMENT, TYPE=U1, ELSET=Eall
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+9,9,10
+10,10,11
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,3
+11,2,3
+1,4,4
+11,4,4
+*MATERIAL,NAME=EL
+*ELASTIC
+210000.,.3
+*BEAM SECTION,ELSET=Eall,MATERIAL=EL,SECTION=GENERAL,TORSION=266.67
+200.,23466.7,0.,23466.7,1.0
+0.,1.,0.
+*STEP
+*BUCKLE
+2
+*CLOAD
+11,1,-100000.
+*END STEP
+
+

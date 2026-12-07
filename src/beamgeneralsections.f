@@ -45,7 +45,7 @@
      &     nelcon(2,*),ier,id,k,l,indexe,ndpropread
 !     
       real*8 thicke(mi(3),*),thickness1,thickness2,p(3),xnor(*),
-     &     offset(2,*),offset1,offset2,dd,prop(*)
+     &     offset(2,*),offset1,offset2,dd,prop(*),torsion
 !     
       if((istep.gt.0).and.(irstrt(1).ge.0)) then
         write(*,*) '*ERROR reading *BEAM SECTION:'
@@ -57,6 +57,7 @@
 !     
       offset1=0.d0
       offset2=0.d0
+      torsion=0.d0
       orientation='                    
      &'
       section='    '
@@ -98,6 +99,13 @@
           endif
         elseif(textpart(i)(1:8).eq.'OFFSET2=') then
           read(textpart(i)(9:28),'(f20.0)',iostat=istat) offset2
+          if(istat.gt.0) then
+            call inputerror(inpc,ipoinpc,iline,
+     &           "*BEAM SECTION%",ier)
+            return
+          endif
+        elseif(textpart(i)(1:8).eq.'TORSION=') then
+          read(textpart(i)(9:28),'(f20.0)',iostat=istat) torsion
           if(istat.gt.0) then
             call inputerror(inpc,ipoinpc,iline,
      &           "*BEAM SECTION%",ier)
@@ -351,7 +359,23 @@ c     enddo
 !     
         prop(nprop+1)=offset1
         prop(nprop+2)=offset2
-        nprop=nprop+2
+        prop(nprop+3)=torsion
+        nprop=nprop+3
+      endif
+!
+      if((section.ne.'GENE').and.(dabs(torsion).gt.0.d0)) then
+        write(*,*) '*ERROR reading *BEAM SECTION:'
+        write(*,*) '       TORSION= can only be used for sections of'
+        write(*,*) '       type GENERAL'
+        ier=1
+        return
+      endif
+!
+      if(torsion.lt.0.d0) then
+        write(*,*) '*ERROR reading *BEAM SECTION:'
+        write(*,*) '       TORSION= must be nonnegative'
+        ier=1
+        return
       endif
 !     
       if(nprop.gt.nprop_) then

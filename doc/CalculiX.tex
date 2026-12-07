@@ -4357,10 +4357,47 @@ calculations and small deformations) according to \cite{Yunhua} is
 implemented as element ``U1'' in CalculiX. It is used in example userbeam.inp
 in the test suite. The reader is referred to files resultsmech\_u1.f,
 e\_c3d\_u1.f and extrapolate\_u1.f for details on how a user elements is coded. 
-It has to be stated here, that the 2nd order moment $I_T$, which is  
-used in the torsional stiffness, is such that it is assumed to be identical to
-the polar 2nd order moment $I_p$. This, however, restricts the application 
-of this element to beams with circular cross-sections.
+The 2nd order moment $I_T$ which is used in the torsional stiffness
+is by default assumed to be identical to the polar 2nd order moment
+$I_p$. This is only correct for circular cross-sections. By specifying
+the Saint-Venant torsion constant on the \htmlref{*BEAM
+SECTION}{beamsection} card (parameter TORSION, only for sections of
+type GENERAL), the element can be applied to arbitrary cross-sections
+for which the bending is described by the principal moments of inertia
+$I_{11}$ and $I_{22}$ and the torsion by $I_T$ (warping torsion is not
+taken into account). The verification decks userbeam4.inp (static
+torsion, explicit $I_T$ versus the polar moment of inertia default),
+userbeam5.inp (thin-walled I-section: static torsion and transverse
+loading against analytical references) and userbeam6.inp (torsional
+eigenfrequency of the same I-section, confirming that the torsional
+stiffness is based on $I_T$ whereas the rotary inertia keeps $I_p$)
+are provided in the test suite.
+
+The U1 element also supports linear buckling calculations
+(\htmlref{*BUCKLE}{buckle}): the geometric (initial stress) stiffness
+is assembled from the axial force of the reference load state and
+consists of the flexural (von Karman) terms and the Wagner term
+$N I_p/A$ of the axial stress, which is what produces torsional
+buckling of columns. Warping (Vlasov) stiffness is not included;
+the analytic references, the section-property formulas and the
+numerical behavior of the buckling decks are collected in
+NOTES-U1-SECTIONS.md in the doc directory.
+
+The U1 element also supports geometrically nonlinear static
+calculations (\htmlref{*STATIC}{static}, NLGEOM): an element
+independent corotational formulation (as used for the shell user
+elements, cf. cora2d.f) is applied. The element frame follows the
+deformed chord and the mean of the nodal rotations (objectivity),
+the local displacements are obtained from an analytic projector,
+and the internal force is the exact gradient of the local elastic
+and von Karman energies, which includes the full geometric
+stiffness (softening under compression, limit points, post
+buckling). The local geometric stiffness is the exact analytic
+Hessian of the energy (no finite differences); the algebra of the
+projector and of the energy is verified symbolically by
+test/sympy\_u1\_corotational.py, and the roll-up deck userbeam10.inp
+(end moment $2\pi EI/L$ closing the beam into a full circle)
+validates the whole chain against the analytic solution.
 
 \noindent
 In addition to \cite{Yunhua} the current implementation also 
@@ -19238,7 +19275,7 @@ Keyword type: model definition
 
 This option is used to assign material properties to beam element
 sets. The parameters ELSET, MATERIAL and SECTION are required, the parameters
-ORIENTATION, OFFSET1, OFFSET2 and NODAL THICKNESS are optional. The parameter
+ORIENTATION, OFFSET1, OFFSET2, TORSION and NODAL THICKNESS are optional. The parameter
 ELSET defines the shell element set to which the material specified by
 the parameter MATERIAL applies. The parameter ORIENTATION allows to
 assign local axes to the element set. If activated, the material
@@ -19273,6 +19310,15 @@ The GENERAL section can only be used for user element type U1 and is defined
 by the cross section $A$, the moments of inertia $I_{11}$, $I_{12}$ and
 $I_{22}$ and the Timoshenko shear coefficient $k$. The PIPE, BOX and GENERAL
 cross section are described in detail in Section \ref{beamsectiontypes}.
+
+The TORSION parameter can only be used in combination with a GENERAL
+section, i.e. with user element type U1. It allows to specify the
+Saint-Venant torsion constant $I_T$ of the cross section. If it is not
+specified, the torsional stiffness is derived from the polar moment of
+inertia $I_p = I_{11}+I_{22}$, which is only correct for circular cross
+sections. For any other cross section (e.g. a rectangular, T, I or H
+section) $I_T$ is smaller than $I_p$ and should be specified
+explicitly.
 
 The OFFSET1 and OFFSET2 parameters
 indicate where the axis of the beam is in relation to the reference line
@@ -19329,7 +19375,7 @@ unit lengths,
 in 2-direction 1 unit length. The 1-direction is the global x-axis.
 
 \bigskip
-Example files: beamcom, beammix, shellbeam, swing, simplebeampipe1,simplebeampipe2,simplebeampipe3,simplebeampipe4.
+Example files: beamcom, beammix, shellbeam, swing, simplebeampipe1,simplebeampipe2,simplebeampipe3,simplebeampipe4, userbeam4.
 
 \subsection{\label{boundary}*BOUNDARY}
 

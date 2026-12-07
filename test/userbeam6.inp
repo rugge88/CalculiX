@@ -1,0 +1,81 @@
+**
+**   Structure: cantilever, doubly symmetric I (H) section.
+**   Test objective: torsional eigenfrequency of U1 with a generic
+**                   thin-walled open section. Validates that the
+**                   torsional STIFFNESS uses the Saint-Venant
+**                   constant I_T while the rotary INERTIA keeps the
+**                   polar moment I_p.
+**   Section: as in userbeam5 (I_T = 93333 mm^4, I_p = 6166667 mm^4)
+**   Reference (analytic, Euler-Bernoulli/St-Venant), L = 1000 mm,
+**   E = 210000, nu = 0.3, rho = 7.8e-9:
+**     torsion (clamped-free): f = (1/4)*sqrt(G*I_T/(rho*I_p))/L
+**                             = 98.96 Hz
+**     weak bending:  f1 = (1.875)^2/(2*pi)*sqrt(E*I11/(rho*A*L^4))
+**                 = 70.9 Hz
+**     strong bending: f1 = 116.3 Hz
+**   The FE values are slightly below the Euler-Bernoulli bending
+**   references (rotary inertia and shear deformation); the torsional
+**   value matches the analytic one. With the old I_p torsional
+**   stiffness the torsional frequency would come out at
+**   98.96*sqrt(I_p/I_T) = 805 Hz, off by a factor 8.
+**
+*NODE, NSET=NALL
+1,0.,0.,0.
+2,50.,0.,0.
+3,100.,0.,0.
+4,150.,0.,0.
+5,200.,0.,0.
+6,250.,0.,0.
+7,300.,0.,0.
+8,350.,0.,0.
+9,400.,0.,0.
+10,450.,0.,0.
+11,500.,0.,0.
+12,550.,0.,0.
+13,600.,0.,0.
+14,650.,0.,0.
+15,700.,0.,0.
+16,750.,0.,0.
+17,800.,0.,0.
+18,850.,0.,0.
+19,900.,0.,0.
+20,950.,0.,0.
+21,1000.,0.,0.
+*ELEMENT, TYPE=U1, ELSET=EALL
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+9,9,10
+10,10,11
+11,11,12
+12,12,13
+13,13,14
+14,14,15
+15,15,16
+16,16,17
+17,17,18
+18,18,19
+19,19,20
+20,20,21
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY, OP=NEW
+1, 1,6, 0.0
+*MATERIAL, NAME=EL
+*ELASTIC
+210000., .3
+*DENSITY
+7.8e-09
+*BEAM SECTION, SECTION=GENERAL, ELSET=EALL, MATERIAL=EL, TORSION=93333.33
+2800., 1673333.3, 0.0, 4493333.3, 0.2857
+0., 1., 0.
+*STEP
+*FREQUENCY
+6
+*END STEP
+
+

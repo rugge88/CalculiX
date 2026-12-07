@@ -1,0 +1,89 @@
+**
+**   Structure: cantilever column, rectangular section.
+**   Test objective: linear buckling (*BUCKLE) of the U1 user beam
+**                   element, flexural modes.
+**
+**   Section 20 x 50 (b x h), local 1-direction = y (width b),
+**   local 2-direction = z (height h), units N, mm:
+**     A    = 20*50                    = 1000 mm^2
+**     I11  = h*b^3/12                 = 33333.3 mm^4 (weak plane)
+**     I22  = b*h^3/12                 = 208333.3 mm^4 (strong plane)
+**     k    = 10(1+nu)/(12+11*nu)      = 0.8497 (nu = 0.3)
+**     I_T  = 0.249*20^3*50            = 99600 mm^4 (St. Venant,
+**            beta = 0.249 for h/b = 2.5)
+**   The tip is torsionally anchored (dof 4 fixed) to remove the
+**   rigid-body rotation about the beam axis, for which both the
+**   stiffness and the geometric stiffness vanish (0/0 direction
+**   which spoils the eigenvalue extraction); this does not
+**   influence the flexural modes (doubly symmetric section).
+**
+**   Reference (analytic, Euler, L = 2000, P_ref = 1000 N):
+**     weak plane   P_cr = pi^2*E*I11/(4*L^2) = 4318 N -> lambda = 4.318
+**     strong plane P_cr = pi^2*E*I22/(4*L^2) = 26987 N -> lambda = 26.987
+**   The Timoshenko shear correction is negligible here. With the
+**   objective (rotation-field) geometric stiffness (see
+**   NOTES-U1-SECTIONS.md section 6) the first two FE eigenvalues
+**   with 20 elements are 4.3202 and 27.0011 (the first is within
+**   0.1 percent of the analytic value).
+**
+*NODE, NSET=Nall
+1,0.,0.,0.
+2,100.,0.,0.
+3,200.,0.,0.
+4,300.,0.,0.
+5,400.,0.,0.
+6,500.,0.,0.
+7,600.,0.,0.
+8,700.,0.,0.
+9,800.,0.,0.
+10,900.,0.,0.
+11,1000.,0.,0.
+12,1100.,0.,0.
+13,1200.,0.,0.
+14,1300.,0.,0.
+15,1400.,0.,0.
+16,1500.,0.,0.
+17,1600.,0.,0.
+18,1700.,0.,0.
+19,1800.,0.,0.
+20,1900.,0.,0.
+21,2000.,0.,0.
+*ELEMENT, TYPE=U1, ELSET=Eall
+1,1,2
+2,2,3
+3,3,4
+4,4,5
+5,5,6
+6,6,7
+7,7,8
+8,8,9
+9,9,10
+10,10,11
+11,11,12
+12,12,13
+13,13,14
+14,14,15
+15,15,16
+16,16,17
+17,17,18
+18,18,19
+19,19,20
+20,20,21
+*USER ELEMENT,TYPE=U1,NODES=2,INTEGRATION POINTS=2,MAXDOF=6
+*BOUNDARY
+1,1,6
+21,4,4
+*MATERIAL,NAME=EL
+*ELASTIC
+210000.,.3
+*BEAM SECTION,ELSET=Eall,MATERIAL=EL,SECTION=GENERAL,TORSION=99600.
+1000.,33333.3,0.,208333.3,0.8497
+0.,1.,0.
+*STEP
+*BUCKLE
+6
+*CLOAD
+21,1,-1000.
+*END STEP
+
+
