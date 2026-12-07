@@ -428,9 +428,14 @@ Literature tip deflection 4.72-5.03 in (Schoop curved-beam analytic
 4.7189 / Wlassow 4.7561 / Knight hybrid-solid 4.9352 / C3D20R
 5.02-5.035). Decks: `test/um4/decks/raasch_um4.inp`, `raasch_um5.inp`
 (24x4 mesh). Results: UM4=UM5 3.3295 in, mesh-converged (48x8:
-3.3409) but ~33% stiffer than the literature range — the warped
-covariant path transmits twist too stiffly on this torsion-dominated
-thick hook (the benchmark's known trap: shear-flexible shells without
-proper twist control diverge — native S4R on the same decks goes
-5.78 -> 18.7 in with refinement). Locked as regression cases in
-run.py; deviation documented, not a bug in the plastic/NLGEOM paths.
+3.3409). Native cross-checks on the SAME decks: C3D8I (2 layers
+through thickness) 3.2933 -> 3.3268 at 48x8, i.e. UM4/UM5 match the
+native incompatible-modes solid within 1%; C3D20R gives 4.26 (24x4x1),
+3.79 (48x8x1), 4.30 (24x4x2) — the literature values 4.72-5.03 need
+fine meshes (Abaqus used 20x144x2 C3D20R). Native S4R on the same
+decks diverges with refinement (5.78 -> 12.7 -> 18.7 in), the
+documented shear-flexible failure mode of this benchmark (uncontrolled
+transverse shear in twist transfer). Conclusion: on this deck UM4/UM5
+behave like the native C3D8I solid, not like the failing shear-flexible
+shells; the gap to the literature range is mesh/thickness resolution,
+not an element-class bug. Locked as regression cases in run.py.

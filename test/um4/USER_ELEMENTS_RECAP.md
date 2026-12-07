@@ -27,7 +27,7 @@ faceted or genuinely curved surfaces (cylinders, arcs).
 | Arch 90° NLGEOM tip uy UM6=UM7 / C3D8 | -0.54961 / -0.54961 | curved-geometry TL validation |
 | Plastic bending -0.7: UM7 / S8R mid uz | -0.26373 / -0.21715 | ratio 0.8234 (window 0.75-1.10) |
 | Plastic bending NLGEOM uz=-1.0L: UM4/S8R mid uz ratio | 1.0019 | bendpl_nlgeom100 decks; UM5 1.0010; uz=-0.8L: UM4 1.0093, UM5 1.0082 |
-| Raasch hook (Knight 1997) tip uy: UM4 = UM5 | 3.3295 in | literature 4.72-5.03 in (analytic 4.7189 / hybrid solid 4.9352 / C3D20R 5.02); native S4R diverges with refinement on this benchmark; UM4/UM5 warped ~33% stiff — documented deviation |
+| Raasch hook (Knight 1997) tip uy: UM4 = UM5 | 3.3295 in | same decks: native C3D8I 3.2933 (UM4=C3D8I within 1%), C3D20R 3.8-4.3, S4R diverges 5.78→18.7; literature 4.72-5.03 in at fine meshes (20x144x2) — gap is mesh resolution, documented |
 | Plastic torsion T=0.5 S8R twist | 0.14829 | elastic analytic 0.0207 |
 | Solid shaft plast torsion θ=0.2: UM6=UM7=C3D8 T | 11.9744 | analytic T(θ)=20.898, T_p=4/3 T_y=20.944 NOT reached (hex torsion locking; element-vs-element exact) |
 | Lamé plast cyl p=2.6: UM6 / UM7 / C3D8 mid u_r | 7.1456e-4 / 7.1489e-4 / 7.1456e-4 | analytic Hill 8.516e-4; UM6=UM7=C3D8 to 4 digits |
