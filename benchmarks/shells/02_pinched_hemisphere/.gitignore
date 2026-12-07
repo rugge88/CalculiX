@@ -2,3 +2,5 @@ decks/
 out/
 data/
 img/
+!data/*.csv
+!img/*.png
