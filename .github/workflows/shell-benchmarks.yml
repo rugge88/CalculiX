@@ -1,0 +1,49 @@
+name: shell benchmarks (S8R vs riferimenti)
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  shell-benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: "Toolchain (micromamba: gfortran, LAPACK, ARPACK)"
+        run: |
+          mkdir -p $HOME/mm
+          curl -Ls https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          export MAMBA_ROOT_PREFIX=$HOME/mm/root
+          ./bin/micromamba create -y -p $HOME/mm/env -c conda-forge gfortran make cmake
+          ./bin/micromamba install -y -p $HOME/mm/env -c conda-forge lapack blas arpack
+          echo "$HOME/mm/env/bin" >> $GITHUB_PATH
+
+      - name: "SPOOLES 2.2"
+        run: |
+          mkdir -p $HOME/deps && cd $HOME/deps
+          curl -LO https://www.netlib.org/linalg/spooles/spooles.2.2.tgz
+          tar -xzf spooles.2.2.tgz
+          sed -i 's|CC = .*|CC = gcc|' Make.inc
+          sed -i 's|OPTLEVEL = .*|OPTLEVEL = -O -w -std=gnu89|' Make.inc
+          make -j4 lib
+
+      - name: "Build CalculiX"
+        run: |
+          mkdir build && cd build
+          cmake .. -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_Fortran_COMPILER=$HOME/mm/env/bin/gfortran \
+            -DCMAKE_C_COMPILER=gcc \
+            -DSPOOLES=ON \
+            -DSPOOLES_INCLUDE_DIR=$HOME/deps \
+            -DSPOOLES_LIBRARY_DIR=$HOME/deps/spooles.a \
+            -DARPACK_LIBRARY_DIR=$HOME/mm/env/lib/libarpack.so
+          make -j"$(nproc)" CalculiX
+
+      - name: "Shell benchmarks CI check (01/04 lineari, 02 P=2 vs rif.)"
+        run: |
+          cd benchmarks/shells
+          CCX="$GITHUB_WORKSPACE/build/CalculiX" python3 ci_check.py

@@ -42,6 +42,12 @@ Gli elementi shell standard di ccx (S8R) **funzionano correttamente sui gusci cu
 5. **S3 su pannelli interi con bordi incernierati**: matrice singolare (meccanismo senza rigidezza di drilling) — evitarlo o usare S8R.
 6. **Confronti con la letteratura**: usare la convenzione di carico del riferimento (es. semisfera: P=2 → 0.0924 in convenzione Belytschko, NON P=100; P=100 → −5.90 in convenzione NAFEMS/Abaqus).
 
+## CI
+
+Il workflow `.github/workflows/shell-benchmarks.yml` builda ccx (micromamba + SPOOLES,
+come `us45nl-tests.yml`) ed esegue `ci_check.py`: 01 e 04 lineari (S8R intero) e 02 a P=2
+contro i riferimenti con tolleranza (1% / 2.5% / 3%).
+
 ## Ambiente di esecuzione
 
 ccx compilato in user-space (branch `vibe/shell-benchmarks-03071a`):
