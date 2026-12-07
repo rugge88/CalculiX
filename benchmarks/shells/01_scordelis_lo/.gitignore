@@ -1,0 +1,7 @@
+decks/
+out/
+data/
+img/
+*.log
+!data/*.csv
+!img/*.png
